@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles/global.css';
 import './styles/game-layout.css';
+import './styles/map-atmosphere.css';
 
 const root = document.getElementById('root');
 

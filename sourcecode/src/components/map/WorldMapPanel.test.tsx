@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import WorldMapPanel from './WorldMapPanel';
 import { createInitialRegions } from '@/models/region';
 import type { RegionType } from '@/models/types';
@@ -14,6 +14,15 @@ describe('WorldMapPanel', () => {
     expect(
       screen.getByRole('button', { name: '数据中心，控制率 12%' }),
     ).toBeInTheDocument();
+  });
+
+  it('renders a looping background video behind the 3D model', () => {
+    render(<WorldMapPanel />);
+
+    const video = screen.getByTestId('map-background-video');
+    expect(video).toHaveAttribute('src', '/video/world-map-bg.mp4');
+    expect(video).toHaveProperty('loop', true);
+    expect(video).toHaveProperty('muted', true);
   });
 
   it('mounts the Tripo GLB world model as the central scene layer', async () => {
@@ -59,6 +68,20 @@ describe('WorldMapPanel', () => {
     expect(gov).toHaveClass('map-region--defense');
     expect(gov).toHaveAttribute('data-controlled', 'false');
     expect(screen.getByText('人类反制中枢')).toBeInTheDocument();
+  });
+
+  it('highlights a region on click and syncs glow/model selection state', async () => {
+    render(<WorldMapPanel />);
+
+    const media = screen.getByRole('button', { name: '媒体区，控制率 8%' });
+    fireEvent.click(media);
+
+    expect(media).toHaveClass('map-region--selected');
+    expect(media).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelector('.map-region-glow--media.map-region-glow--selected')).toBeInTheDocument();
+
+    const model = await screen.findByTestId('world-map-3d-model');
+    expect(model).toHaveAttribute('data-selected-region', 'media');
   });
 
   it('reflects higher control rates in region visual state', () => {

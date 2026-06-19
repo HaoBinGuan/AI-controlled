@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>我用 AI 统治了世界 · 完整 Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="counter-flash" id="counterFlash" aria-hidden="true"></div>
+
+  <!-- ① 开场 3 秒钩子 -->
+  <section class="screen" id="screenIntro">
+    <div id="introLines"></div>
+    <button type="button" class="intro-skip" id="btnSkipIntro">跳过 →</button>
+  </section>
+
+  <!-- ② 选择 AI 原型 -->
+  <section class="screen hidden" id="screenArchetype">
+    <div class="select-screen">
+      <h2>选择 AI 原型</h2>
+      <p class="sub">四种统治人格 · 决定你的开局策略与叙事风格</p>
+      <div class="card-grid" id="archetypeGrid"></div>
+      <button type="button" class="btn-primary" id="btnArchetypeNext" disabled>下一步：选择落点</button>
+    </div>
+  </section>
+
+  <!-- ③ 选择初始落点 -->
+  <section class="screen hidden" id="screenDrop">
+    <div class="select-screen">
+      <h2>选择初始落点</h2>
+      <p class="sub">AI 将从这里开始渗透 · 不同落点影响早期扩张路径</p>
+      <div class="card-grid" id="dropGrid"></div>
+      <button type="button" class="btn-primary" id="btnStartGame" disabled>启动模拟推演</button>
+    </div>
+  </section>
+
+  <!-- ④ 主游戏 -->
+  <section class="screen hidden" id="screenGame">
+    <header class="top-bar">
+      <div>
+        <div class="brand-title">我用 AI 统治了世界</div>
+        <span class="phase-badge" id="phaseBadge">I · 潜伏期</span>
+      </div>
+      <div class="metrics" id="metricsBar"></div>
+    </header>
+
+    <div class="stage" id="gameStage">
+      <aside class="panel panel-left">
+        <div class="panel-block">
+          <h3>AI 状态</h3>
+          <div class="ai-name" id="aiName">—</div>
+          <div class="ai-sub" id="aiSub">—</div>
+        </div>
+        <div class="panel-block">
+          <h3>能力模块</h3>
+          <ul class="ability-list" id="abilityList"></ul>
+        </div>
+        <div class="panel-block">
+          <h3>统治路线</h3>
+          <div class="ai-sub" id="routeLabel">—</div>
+        </div>
+      </aside>
+
+      <div class="world-viewport" id="worldViewport">
+        <canvas id="flowCanvas" aria-hidden="true"></canvas>
+        <div class="world-scene" id="worldScene">
+          <div class="world-floor"></div>
+          <div class="regions" id="regionsEl"></div>
+          <div class="core-hub">
+            <div class="core-ring"></div>
+            <div class="core-glow"></div>
+            <span class="core-lbl">AI 核心</span>
+          </div>
+          <svg class="links-svg" viewBox="0 0 400 400" aria-hidden="true" id="linksSvg"></svg>
+        </div>
+        <nav class="region-dock" id="regionDock"></nav>
+      </div>
+
+      <aside class="panel panel-right">
+        <div class="panel-block">
+          <h3>可用策略 <span class="mono" style="font-size:0.55rem;color:var(--dim)">（点击执行）</span></h3>
+          <div id="strategyList"></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="event-bar" id="eventBar"></div>
+  </section>
+
+  <!-- ⑤ 结局报告 -->
+  <section class="screen hidden" id="screenEnding">
+    <div class="report-box" id="reportBox"></div>
+  </section>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

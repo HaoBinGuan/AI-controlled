@@ -1,19 +1,37 @@
-import { OrbitControls, useGLTF } from '@react-three/drei';
+import { Bounds, OrbitControls, useGLTF } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Suspense } from 'react';
+import TripoWorldMapModel from './TripoWorldMapModel';
+import { WORLD_MAP_MODEL_PATH } from './worldMapAssets';
+import type { RegionState, RegionType } from '@/models/types';
 
-export const WORLD_MAP_MODEL_PATH = '/models/world-map-original.glb';
+export { WORLD_MAP_MODEL_PATH };
 
-function TripoWorldMapModel() {
-  const { scene } = useGLTF(WORLD_MAP_MODEL_PATH);
+interface WorldMapModelViewProps {
+  regions: Record<RegionType, RegionState>;
+  selectedRegion: RegionType | null;
+}
 
+function WorldMapScene({ regions, selectedRegion }: WorldMapModelViewProps) {
   return (
-    <primitive
-      object={scene}
-      position={[0, -0.52, 0]}
-      rotation={[0, -0.38, 0]}
-      scale={1.42}
-    />
+    <>
+      <ambientLight intensity={1.05} />
+      <directionalLight position={[6, 10, 6]} intensity={1.45} color="#fff5ea" />
+      <directionalLight position={[-5, 4, -4]} intensity={0.55} color="#d4b8cc" />
+      <directionalLight position={[0, -4, 2]} intensity={0.35} color="#8eb5aa" />
+      <Bounds fit observe margin={1.04}>
+        <TripoWorldMapModel regions={regions} selectedRegion={selectedRegion} />
+      </Bounds>
+      <OrbitControls
+        makeDefault
+        enableDamping
+        enablePan={false}
+        maxDistance={12}
+        minDistance={2}
+        maxPolarAngle={Math.PI / 2.05}
+        minPolarAngle={Math.PI / 6}
+      />
+    </>
   );
 }
 
@@ -25,13 +43,17 @@ function ModelFallback() {
   );
 }
 
-export default function WorldMapModelView() {
+export default function WorldMapModelView({
+  regions,
+  selectedRegion,
+}: WorldMapModelViewProps) {
   if (import.meta.env.MODE === 'test') {
     return (
       <div
         className="game-map__model game-map__model--test"
         data-testid="world-map-3d-model"
         data-model-src={WORLD_MAP_MODEL_PATH}
+        data-selected-region={selectedRegion ?? 'none'}
         aria-label="Tripo 3D 小世界模型"
       />
     );
@@ -42,27 +64,16 @@ export default function WorldMapModelView() {
       className="game-map__model"
       data-testid="world-map-3d-model"
       data-model-src={WORLD_MAP_MODEL_PATH}
+      data-selected-region={selectedRegion ?? 'none'}
       aria-label="Tripo 3D 小世界模型"
     >
       <Suspense fallback={<ModelFallback />}>
         <Canvas
-          camera={{ position: [3.8, 2.65, 4.2], fov: 38 }}
-          dpr={[1, 1.6]}
+          camera={{ position: [0, 4, 8], fov: 42, near: 0.1, far: 200 }}
+          dpr={[1, 1.75]}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         >
-          <ambientLight intensity={0.95} />
-          <directionalLight position={[4, 6, 5]} intensity={1.6} />
-          <directionalLight position={[-3, 2, -2]} intensity={0.45} color="#00d4ff" />
-          <pointLight position={[0, 1.7, 0]} intensity={1.1} color="#00d4ff" />
-          <TripoWorldMapModel />
-          <OrbitControls
-            enableDamping
-            enablePan={false}
-            maxDistance={6}
-            minDistance={2.8}
-            maxPolarAngle={Math.PI / 2.15}
-            minPolarAngle={Math.PI / 4.8}
-          />
+          <WorldMapScene regions={regions} selectedRegion={selectedRegion} />
         </Canvas>
       </Suspense>
     </div>

@@ -13,9 +13,11 @@ import type { RegionState } from '@/models/types';
 
 interface MapRegionProps {
   region: RegionState;
+  selected?: boolean;
+  onSelect?: (type: RegionState['type']) => void;
 }
 
-export default function MapRegion({ region }: MapRegionProps) {
+export default function MapRegion({ region, selected = false, onSelect }: MapRegionProps) {
   const controlled = isRegionControlled(region);
   const defense = isRegionDefense(region);
   const alert = isRegionAlert(region);
@@ -38,6 +40,7 @@ export default function MapRegion({ region }: MapRegionProps) {
         controlled ? 'map-region--controlled' : '',
         defense ? 'map-region--defense' : '',
         alert ? 'map-region--alert' : '',
+        selected ? 'map-region--selected' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -49,9 +52,12 @@ export default function MapRegion({ region }: MapRegionProps) {
       }
       data-region={region.type}
       data-controlled={controlled ? 'true' : 'false'}
+      data-selected={selected ? 'true' : 'false'}
       data-intensity={intensity.toFixed(2)}
       data-landmark={theme.landmark}
       aria-label={`${label}，控制率 ${region.controlRate}%`}
+      aria-pressed={selected}
+      onClick={() => onSelect?.(region.type)}
     >
       <span className="map-region__base" aria-hidden="true" />
       <span className="map-region__district" aria-hidden="true">

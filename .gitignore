@@ -2,6 +2,8 @@
 /prototype
 /status
 /model
+/temp
+
 node_modules/
 dist/
 *.local

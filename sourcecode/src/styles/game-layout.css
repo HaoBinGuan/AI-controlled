@@ -2,10 +2,11 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  max-width: 1280px;
+  width: min(100%, 1480px);
+  max-width: none;
   margin: 0 auto;
-  padding: 0.75rem;
-  gap: 0.5rem;
+  padding: clamp(0.75rem, 1.8vw, 1.25rem);
+  gap: 0.65rem;
 }
 
 .game-brand {
@@ -74,9 +75,18 @@
 .game-body {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(160px, 18%) minmax(0, 1fr) minmax(160px, 18%);
-  gap: 0.5rem;
+  grid-template-areas: 'ai map strategy';
+  grid-template-columns: minmax(180px, 230px) minmax(560px, 1fr) minmax(180px, 230px);
+  gap: 0.65rem;
   min-height: 0;
+}
+
+.game-body > .game-panel:first-child {
+  grid-area: ai;
+}
+
+.game-body > .game-panel:last-child {
+  grid-area: strategy;
 }
 
 .game-panel {
@@ -162,27 +172,128 @@
 }
 
 .game-map {
+  grid-area: map;
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 440px;
-  padding: 1rem 0.75rem;
-  background:
-    radial-gradient(ellipse at 50% 45%, rgba(0, 212, 255, 0.14), transparent 56%),
-    radial-gradient(ellipse at 50% 74%, rgba(0, 0, 0, 0.45), transparent 62%),
-    rgba(18, 24, 38, 0.5);
+  min-height: clamp(520px, 72vh, 780px);
+  padding: 0.5rem;
+  background: rgba(18, 24, 38, 0.5);
   border: 1px solid rgba(0, 212, 255, 0.2);
   border-radius: 8px;
   overflow: hidden;
 }
 
+.game-map--model {
+  gap: 0.45rem;
+}
+
+.game-map__viewport {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: clamp(420px, 58vh, 640px);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(196, 149, 106, 0.14);
+  background: #0b0d12;
+}
+
+.game-map__bg-video-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.game-map__bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.88;
+}
+
+.game-map__bg-video-mask {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 150px;
+  height: 88px;
+  background: linear-gradient(135deg, transparent 10%, rgba(11, 13, 18, 0.92) 72%);
+  pointer-events: none;
+}
+
+.game-map__bg-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(90, 122, 114, 0.18), transparent 58%),
+    radial-gradient(ellipse at 30% 70%, rgba(196, 149, 106, 0.12), transparent 52%),
+    #0b0d12;
+}
+
+.game-map__viewport-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 46%, transparent 36%, rgba(5, 6, 10, 0.22) 100%),
+    linear-gradient(180deg, rgba(5, 6, 10, 0.12), transparent 30%, transparent 74%, rgba(5, 6, 10, 0.18));
+}
+
+.map-region-glow-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.map-region-glow {
+  position: absolute;
+  width: clamp(88px, 16vw, 148px);
+  height: clamp(88px, 16vw, 148px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: calc(0.12 + var(--glow-intensity, 0) * 0.42);
+  background:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--glow-accent) 72%, white) 0%,
+      color-mix(in srgb, var(--glow-accent) 38%, transparent) 34%,
+      transparent 72%
+    );
+  filter: blur(8px);
+  transition: opacity 0.35s ease, transform 0.35s ease, filter 0.35s ease;
+}
+
+.map-region-glow--active {
+  opacity: calc(0.18 + var(--glow-intensity, 0) * 0.55);
+}
+
+.map-region-glow--selected {
+  opacity: calc(0.28 + var(--glow-intensity, 0) * 0.72);
+  filter: blur(6px);
+  animation: map-region-glow-pulse 2s ease-in-out infinite;
+}
+
+@keyframes map-region-glow-pulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+}
+
 .game-map__stage {
   position: relative;
   width: 100%;
-  max-width: 520px;
-  aspect-ratio: 1;
+  height: 100%;
   perspective: 900px;
 }
 
@@ -644,25 +755,24 @@
 }
 
 .game-map__hint {
-  margin-top: 0.75rem;
-  font-size: 0.65rem;
+  margin: 0;
+  font-size: 0.62rem;
   color: var(--text-secondary);
   text-align: center;
 }
 
 .game-map__model {
   position: absolute;
-  inset: 2% 0 10%;
-  z-index: 2;
-  border-radius: 18px;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse at 50% 54%, rgba(0, 212, 255, 0.18), transparent 48%),
-    radial-gradient(ellipse at 50% 70%, rgba(0, 0, 0, 0.42), transparent 62%);
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
 }
 
 .game-map__model canvas {
   display: block;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .game-map__model-loading {
@@ -689,63 +799,86 @@
   border: 1px dashed rgba(0, 212, 255, 0.24);
 }
 
-.game-map--model .game-map__terrain {
-  opacity: 0.45;
+.game-map__region-dock {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+  flex-shrink: 0;
 }
 
-.game-map--model .game-map__links {
-  z-index: 3;
-  opacity: 0.72;
-}
-
-.game-map--model .game-map__core {
-  width: 58px;
-  height: 58px;
-  opacity: 0.92;
-}
-
-.game-map--model .game-map__core-orb {
-  width: 24px;
-  height: 24px;
-}
-
-.game-map--model .map-region {
-  width: 118px;
-  min-height: 76px;
-  padding: 0.42rem;
+.game-map__region-dock .map-region {
+  position: static;
+  width: auto;
+  min-height: auto;
+  padding: 0.38rem 0.42rem;
   border-width: 1px;
+  transform: none;
+  box-shadow: none;
   background:
-    linear-gradient(135deg, rgba(10, 14, 23, 0.84), rgba(18, 24, 38, 0.68)),
-    color-mix(in srgb, var(--region-accent, var(--ai-primary)) 8%, transparent);
-  backdrop-filter: blur(8px);
+    linear-gradient(135deg, rgba(10, 14, 23, 0.92), rgba(18, 24, 38, 0.78)),
+    color-mix(in srgb, var(--region-accent, var(--ai-primary)) 6%, transparent);
 }
 
-.game-map--model .map-region__district,
-.game-map--model .map-region__base {
-  opacity: 0.18;
+.game-map__region-dock .map-region:hover {
+  transform: translateY(-2px);
 }
 
-.game-map--model .map-region__landuse,
-.game-map--model .map-region__micro-tags {
+.game-map__region-dock .map-region__district,
+.game-map__region-dock .map-region__base,
+.game-map__region-dock .map-region__landuse,
+.game-map__region-dock .map-region__micro-tags,
+.game-map__region-dock .map-region__status,
+.game-map__region-dock .map-region__landmark {
   display: none;
 }
 
-.game-map--model .map-region__landmark {
-  position: static;
-  display: block;
-  width: 100%;
-  margin-top: 0.16rem;
-  transform: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.game-map__region-dock .map-region__readout {
+  gap: 0.2rem;
 }
 
-.game-map--model .map-region__status {
-  margin-top: 0.16rem;
+.game-map__region-dock .map-region__icon {
+  font-size: 0.85rem;
 }
 
-.game-map--model .map-region__stats {
+.game-map__region-dock .map-region__name {
+  font-size: 0.58rem;
+}
+
+.game-map__region-dock .map-region__value {
+  font-size: 0.72rem;
+}
+
+.game-map__region-dock .map-region--controlled {
+  border-color: color-mix(in srgb, var(--region-accent, var(--ai-primary)) 72%, white);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--region-accent, var(--ai-primary)) 28%, transparent),
+    0 0 18px color-mix(in srgb, var(--region-accent, var(--ai-primary)) 32%, transparent);
+}
+
+.game-map__region-dock .map-region--selected {
+  border-color: var(--region-accent, var(--ai-primary));
+  box-shadow:
+    0 0 0 1px var(--region-accent, var(--ai-primary)),
+    0 0 22px color-mix(in srgb, var(--region-accent, var(--ai-primary)) 48%, transparent);
+  transform: translateY(-3px);
+}
+
+.game-map__region-dock .map-region--selected.map-region--defense {
+  box-shadow:
+    0 0 0 1px var(--alert-orange),
+    0 0 20px rgba(255, 136, 68, 0.42);
+}
+
+.game-map__region-dock .map-region__bar--control {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--region-accent, var(--ai-primary)) 45%, transparent);
+}
+
+.game-map__region-dock .map-region__stats {
   margin-top: 0.2rem;
+}
+
+.game-map__region-dock .map-region__bar {
+  height: 2px;
 }
 
 .strategy-list {
@@ -824,12 +957,45 @@
   margin-right: 0.35rem;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1180px) {
+  .game-shell {
+    width: min(100%, 980px);
+  }
+
+  .game-body {
+    grid-template-areas:
+      'map map'
+      'ai strategy';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .game-map {
+    min-height: clamp(520px, 62vh, 720px);
+  }
+}
+
+@media (max-width: 760px) {
   .game-hud {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .game-body {
+    grid-template-areas:
+      'map'
+      'ai'
+      'strategy';
     grid-template-columns: 1fr;
+  }
+
+  .game-map {
+    min-height: 480px;
+  }
+
+  .game-map__viewport {
+    min-height: 360px;
+  }
+
+  .game-map__region-dock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

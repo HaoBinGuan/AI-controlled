@@ -1,0 +1,228 @@
+.map-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0b0d12;
+}
+
+.map-atmosphere__sky {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(ellipse at 28% 18%, rgba(196, 149, 106, 0.22), transparent 42%),
+    radial-gradient(ellipse at 72% 24%, rgba(139, 107, 122, 0.18), transparent 38%),
+    radial-gradient(ellipse at 50% 78%, rgba(90, 122, 114, 0.16), transparent 46%),
+    linear-gradient(180deg, #12141c 0%, #0b0d12 52%, #090a0f 100%);
+  animation: atmosphere-sky-shift 24s ease-in-out infinite alternate;
+}
+
+.map-atmosphere__glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(56px);
+  opacity: 0.55;
+  mix-blend-mode: screen;
+}
+
+.map-atmosphere__glow--amber {
+  top: 8%;
+  left: 12%;
+  width: 38%;
+  height: 34%;
+  background: rgba(196, 149, 106, 0.34);
+  animation: atmosphere-float-a 18s ease-in-out infinite;
+}
+
+.map-atmosphere__glow--rose {
+  top: 14%;
+  right: 8%;
+  width: 32%;
+  height: 30%;
+  background: rgba(139, 107, 122, 0.28);
+  animation: atmosphere-float-b 22s ease-in-out infinite;
+}
+
+.map-atmosphere__glow--sage {
+  bottom: 6%;
+  left: 28%;
+  width: 44%;
+  height: 28%;
+  background: rgba(90, 122, 114, 0.24);
+  animation: atmosphere-float-c 20s ease-in-out infinite;
+}
+
+.map-atmosphere__mist {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0%,
+      rgba(232, 220, 200, 0.04) 42%,
+      transparent 58%
+    ),
+    linear-gradient(
+      -115deg,
+      transparent 0%,
+      rgba(180, 160, 190, 0.035) 48%,
+      transparent 64%
+    );
+  animation: atmosphere-mist-drift 28s linear infinite;
+}
+
+.map-atmosphere__particles {
+  position: absolute;
+  inset: 0;
+}
+
+.map-atmosphere__particle {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  animation-name: atmosphere-particle-rise;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.map-atmosphere__particle--amber {
+  background: rgba(232, 196, 150, 0.85);
+  color: rgba(232, 196, 150, 0.5);
+}
+
+.map-atmosphere__particle--rose {
+  background: rgba(210, 170, 188, 0.8);
+  color: rgba(210, 170, 188, 0.45);
+}
+
+.map-atmosphere__particle--sage {
+  background: rgba(160, 196, 184, 0.75);
+  color: rgba(160, 196, 184, 0.4);
+}
+
+.map-atmosphere__particle--cream {
+  background: rgba(240, 230, 210, 0.7);
+  color: rgba(240, 230, 210, 0.35);
+}
+
+.map-atmosphere__floor-glow {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -8%;
+  height: 42%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    rgba(196, 149, 106, 0.14),
+    rgba(90, 122, 114, 0.08) 42%,
+    transparent 72%
+  );
+  animation: atmosphere-floor-pulse 8s ease-in-out infinite;
+}
+
+.map-atmosphere__vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, transparent 42%, rgba(5, 6, 10, 0.55) 100%),
+    linear-gradient(180deg, rgba(5, 6, 10, 0.28), transparent 22%, transparent 78%, rgba(5, 6, 10, 0.42));
+}
+
+@keyframes atmosphere-sky-shift {
+  0% {
+    transform: scale(1) translateY(0);
+  }
+
+  100% {
+    transform: scale(1.04) translateY(-1.5%);
+  }
+}
+
+@keyframes atmosphere-float-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(3%, 4%) scale(1.08);
+  }
+}
+
+@keyframes atmosphere-float-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(-4%, 2%) scale(1.06);
+  }
+}
+
+@keyframes atmosphere-float-c {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(2%, -3%) scale(1.05);
+  }
+}
+
+@keyframes atmosphere-mist-drift {
+  0% {
+    transform: translateX(-4%);
+  }
+
+  100% {
+    transform: translateX(4%);
+  }
+}
+
+@keyframes atmosphere-particle-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.6);
+  }
+
+  18% {
+    opacity: 0.75;
+  }
+
+  72% {
+    opacity: 0.35;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift, 0px), -48px, 0) scale(1.15);
+  }
+}
+
+@keyframes atmosphere-floor-pulse {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-atmosphere__sky,
+  .map-atmosphere__glow,
+  .map-atmosphere__mist,
+  .map-atmosphere__particle,
+  .map-atmosphere__floor-glow {
+    animation: none;
+  }
+}

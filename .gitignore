@@ -1,1 +1,9 @@
 /plan
+/prototype
+/status
+node_modules/
+dist/
+*.local
+.DS_Store
+sourcecode/node_modules/
+sourcecode/dist/

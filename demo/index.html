@@ -46,8 +46,10 @@
       <div>
         <div class="brand-title">我用 AI 统治了世界</div>
         <span class="phase-badge" id="phaseBadge">I · 潜伏期</span>
+        <span class="progress-hint mono" id="progressHint">推演进度 0%</span>
       </div>
       <div class="metrics" id="metricsBar"></div>
+      <button type="button" class="mute-btn mono" id="btnMute" title="音效开关">🔊</button>
     </header>
 
     <div class="stage" id="gameStage">
@@ -69,6 +71,15 @@
 
       <div class="world-viewport" id="worldViewport">
         <canvas id="flowCanvas" aria-hidden="true"></canvas>
+        <canvas id="burstCanvas" aria-hidden="true"></canvas>
+
+        <!-- 中央反馈区 -->
+        <div class="action-feedback idle" id="actionFeedback">
+          <div class="fb-idle-icon" aria-hidden="true"></div>
+          <p class="fb-idle-text">选择右侧策略卡 · 观察世界变化</p>
+          <p class="fb-idle-sub mono">中央反馈区 · 每次行动在此显示过程与结果</p>
+        </div>
+
         <div class="world-scene" id="worldScene">
           <div class="world-floor"></div>
           <div class="regions" id="regionsEl"></div>

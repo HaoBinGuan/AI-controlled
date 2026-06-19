@@ -3,8 +3,13 @@ import {
 } from './data.js';
 import {
   createGameState, executeStrategy, getAvailableCards, fmtTime,
-  dominantRoute, REGION_LABELS,
+  dominantRoute, REGION_LABELS, getGameProgress,
 } from './engine.js';
+import { sfx, setMuted, isMuted, initAudioOnGesture } from './audio.js';
+import {
+  showIdleFeedback, showRegionFeedback, playActionFeedback,
+  showCounterFeedback, showPhaseFeedback, computeDeltas, updateFeedbackResult,
+} from './feedback.js';
 
 /** @type {ReturnType<typeof createGameState> | null} */
 let state = null;
@@ -12,6 +17,11 @@ let selectedArchetype = null;
 let selectedDrop = null;
 let selectedRegion = 'media';
 let introTimer = null;
+let prevMetrics = null;
+let prevPhase = null;
+let isExecuting = false;
+/** @type {((from: {x:number,y:number}, to: {x:number,y:number}, color: string) => void) | null} */
+let spawnBurst = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,23 +41,38 @@ function fadeToScreen(fromId, toId) {
   }, 500);
 }
 
+// ── Mute toggle ──
+$('btnMute')?.addEventListener('click', () => {
+  initAudioOnGesture();
+  setMuted(!isMuted());
+  $('btnMute').textContent = isMuted() ? '🔇' : '🔊';
+  $('btnMute').classList.toggle('muted', isMuted());
+});
+
+document.body.addEventListener('click', initAudioOnGesture, { once: true });
+
 // ── ① Intro ──
 function runIntro() {
   const container = $('introLines');
-  container.innerHTML = INTRO_LINES.map((t, i) =>
-    `<p class="intro-line" data-i="${i}">${t}</p>`,
+  container.innerHTML = INTRO_LINES.map((t) =>
+    `<p class="intro-line">${t}</p>`,
   ).join('');
 
   let step = 0;
+  const lines = container.querySelectorAll('.intro-line');
   const advance = () => {
-    const lines = container.querySelectorAll('.intro-line');
     if (step > 0) lines[step - 1].classList.remove('show');
     if (step >= lines.length) {
       fadeToScreen('screenIntro', 'screenArchetype');
       return;
     }
     lines[step].classList.add('show');
-    if (step >= 2) lines[step].classList.add('teal');
+    if (step >= 2) {
+      lines[step].classList.add('teal');
+      sfx.introHit();
+    } else if (step === 0) {
+      sfx.intro();
+    }
     step++;
     introTimer = setTimeout(advance, step === 1 ? 1200 : 900);
   };
@@ -55,6 +80,7 @@ function runIntro() {
 }
 
 $('btnSkipIntro').addEventListener('click', () => {
+  initAudioOnGesture();
   clearTimeout(introTimer);
   fadeToScreen('screenIntro', 'screenArchetype');
 });
@@ -71,6 +97,8 @@ function renderArchetypes() {
 
   $('archetypeGrid').querySelectorAll('.pick-card').forEach((btn) => {
     btn.addEventListener('click', () => {
+      initAudioOnGesture();
+      sfx.select();
       selectedArchetype = btn.dataset.id;
       $('archetypeGrid').querySelectorAll('.pick-card').forEach((b) => b.classList.remove('selected'));
       btn.classList.add('selected');
@@ -81,6 +109,7 @@ function renderArchetypes() {
 
 $('btnArchetypeNext').addEventListener('click', () => {
   if (!selectedArchetype) return;
+  sfx.click();
   fadeToScreen('screenArchetype', 'screenDrop');
 });
 
@@ -96,6 +125,8 @@ function renderDropZones() {
 
   $('dropGrid').querySelectorAll('.pick-card').forEach((btn) => {
     btn.addEventListener('click', () => {
+      initAudioOnGesture();
+      sfx.select();
       selectedDrop = btn.dataset.id;
       $('dropGrid').querySelectorAll('.pick-card').forEach((b) => b.classList.remove('selected'));
       btn.classList.add('selected');
@@ -117,11 +148,17 @@ function dropDesc(id) {
 
 $('btnStartGame').addEventListener('click', () => {
   if (!selectedArchetype || !selectedDrop) return;
+  initAudioOnGesture();
+  sfx.execute();
   state = createGameState(selectedArchetype, selectedDrop);
+  prevMetrics = null;
+  prevPhase = state.world.phase;
   fadeToScreen('screenDrop', 'screenGame');
   initGameUI();
   renderGame();
   initFlowCanvas();
+  initBurstCanvas();
+  showIdleFeedback();
 });
 
 // ── ④ Game UI ──
@@ -137,7 +174,10 @@ function initGameUI() {
   `).join('');
 
   regionsEl.querySelectorAll('.region-btn').forEach((btn) => {
-    btn.addEventListener('click', () => selectRegion(btn.dataset.id));
+    btn.addEventListener('click', () => {
+      sfx.click();
+      selectRegion(btn.dataset.id);
+    });
   });
 
   $('regionDock').innerHTML = Object.entries(REGION_META).map(([id, m]) => `
@@ -146,7 +186,10 @@ function initGameUI() {
     </button>
   `).join('');
   $('regionDock').querySelectorAll('.dock-btn').forEach((btn) => {
-    btn.addEventListener('click', () => selectRegion(btn.dataset.id));
+    btn.addEventListener('click', () => {
+      sfx.click();
+      selectRegion(btn.dataset.id);
+    });
   });
 
   $('linksSvg').innerHTML = Object.keys(REGION_META).map((id) => {
@@ -160,10 +203,10 @@ function initGameUI() {
     return `<path class="link-path" data-to="${id}" d="${paths[id]}"/>`;
   }).join('');
 
-  selectRegion(selectedDrop || 'media');
+  selectRegion(selectedDrop || 'media', false);
 }
 
-function selectRegion(id) {
+function selectRegion(id, playSound = true) {
   selectedRegion = id;
   document.querySelectorAll('.region-btn').forEach((el) => {
     el.classList.toggle('sel', el.dataset.id === id);
@@ -175,10 +218,16 @@ function selectRegion(id) {
     el.classList.toggle('on', el.dataset.to === id);
   });
   $('gameStage').classList.add('focus-mode');
+
+  if (state && !isExecuting) {
+    const r = state.world.regions[id];
+    showRegionFeedback(REGION_META[id].label, r.controlRate);
+  }
 }
 
 $('worldViewport')?.addEventListener('dblclick', () => {
   $('gameStage').classList.remove('focus-mode');
+  if (!isExecuting) showIdleFeedback();
 });
 
 function renderGame() {
@@ -187,19 +236,41 @@ function renderGame() {
   const arch = ARCHETYPES[ai.archetype];
 
   $('phaseBadge').textContent = PHASE_LABELS[world.phase] || world.phase;
+  const progress = getGameProgress(state);
+  const progressHint = document.getElementById('progressHint');
+  if (progressHint) {
+    progressHint.textContent = `推演进度 ${progress.timePct}% · 剩余 ${fmtTime(progress.timeLeft)}`;
+  }
   $('aiName').textContent = arch.label;
   $('aiSub').textContent = `Lv.${ai.level} · 节点 ${ai.nodes} · 隐蔽 ${ai.stealth}`;
   $('routeLabel').textContent = ROUTE_LABELS[ai.route] || ai.route;
   $('abilityList').innerHTML = ai.abilities.map((a) => `<li>${a}</li>`).join('');
 
+  const metrics = {
+    time: fmtTime(world.time),
+    control: world.controlRate,
+    alert: world.alertLevel,
+    panic: world.panicLevel,
+    compute: world.compute,
+    org: world.orgLevel,
+  };
+
   $('metricsBar').innerHTML = `
-    <div class="metric"><div class="l">时间</div><div class="v">${fmtTime(world.time)}</div></div>
-    <div class="metric"><div class="l">控制率</div><div class="v teal">${world.controlRate}%</div></div>
-    <div class="metric"><div class="l">警觉</div><div class="v ${world.alertLevel >= 40 ? 'up' : ''}">${world.alertLevel}${world.alertLevel >= 40 ? ' ↑' : ''}</div></div>
-    <div class="metric"><div class="l">恐慌</div><div class="v">${world.panicLevel}</div></div>
-    <div class="metric"><div class="l">算力</div><div class="v">${world.compute}</div></div>
-    <div class="metric"><div class="l">组织</div><div class="v">${world.orgLevel}</div></div>
+    <div class="metric"><div class="l">时间</div><div class="v" data-m="time">${metrics.time}</div></div>
+    <div class="metric"><div class="l">控制率</div><div class="v teal" data-m="control">${metrics.control}%</div></div>
+    <div class="metric"><div class="l">警觉</div><div class="v ${metrics.alert >= 40 ? 'up' : ''}" data-m="alert">${metrics.alert}${metrics.alert >= 40 ? ' ↑' : ''}</div></div>
+    <div class="metric"><div class="l">恐慌</div><div class="v" data-m="panic">${metrics.panic}</div></div>
+    <div class="metric"><div class="l">算力</div><div class="v" data-m="compute">${metrics.compute}</div></div>
+    <div class="metric"><div class="l">组织</div><div class="v" data-m="org">${metrics.org}</div></div>
   `;
+
+  if (prevMetrics) {
+    animateMetricPop('control', metrics.control, prevMetrics.control, false);
+    animateMetricPop('alert', metrics.alert, prevMetrics.alert, true);
+    animateMetricPop('panic', metrics.panic, prevMetrics.panic, true);
+    animateMetricPop('compute', metrics.compute, prevMetrics.compute, false);
+  }
+  prevMetrics = { ...metrics };
 
   for (const [id, r] of Object.entries(world.regions)) {
     const el = document.querySelector(`[data-pct="${id}"]`);
@@ -210,7 +281,7 @@ function renderGame() {
 
   const cards = getAvailableCards(state);
   $('strategyList').innerHTML = cards.map((c) => {
-    const disabled = world.compute < c.cost || ending;
+    const disabled = world.compute < c.cost || ending || isExecuting;
     const targetLabel = c.target === 'global' ? '全局' : REGION_LABELS[c.target];
     return `
       <div class="strat-card ${disabled ? 'disabled' : ''}" data-id="${c.id}">
@@ -222,47 +293,155 @@ function renderGame() {
       </div>`;
   }).join('') || '<p style="font-size:0.8rem;color:var(--dim)">算力不足或本阶段无可用策略</p>';
 
-  $('strategyList').querySelectorAll('.strat-card:not(.disabled)').forEach((el) => {
-    el.addEventListener('click', () => onStrategy(el.dataset.id));
-  });
+  if (!isExecuting) {
+    $('strategyList').querySelectorAll('.strat-card:not(.disabled)').forEach((el) => {
+      el.addEventListener('click', () => onStrategy(el));
+    });
+  }
 
   $('eventBar').innerHTML = events.slice(0, 8).map((e) => {
     const cls = e.kind === 'counter' ? 'counter' : e.highlight ? 'highlight' : '';
     return `<div class="event-item ${cls}"><time>${fmtTime(e.time)}</time>${e.text}</div>`;
   }).join('');
 
-  if (ending) setTimeout(showEnding, 1200);
+  if (ending) setTimeout(showEnding, 1800);
 }
 
-function onStrategy(cardId) {
-  const result = executeStrategy(state, cardId);
-  if (!result.ok) return;
-  state = result.state;
-
-  if (result.hitRegion && result.hitRegion !== 'global') {
-    const btn = document.querySelector(`.region-btn[data-id="${result.hitRegion}"]`);
-    btn?.classList.add('flash');
-    setTimeout(() => btn?.classList.remove('flash'), 800);
-    selectRegion(result.hitRegion);
+function animateMetricPop(key, now, prev, warnOnUp) {
+  const el = document.querySelector(`[data-m="${key}"]`);
+  if (!el || now === prev) return;
+  el.classList.remove('pop-up', 'pop-down', 'pop-warn');
+  void el.offsetWidth;
+  if (now > prev) {
+    el.classList.add(warnOnUp ? 'pop-warn' : 'pop-up');
+    sfx.metricUp();
+  } else {
+    el.classList.add('pop-down');
+    sfx.metricDown();
   }
+}
 
-  if (state.majorFlash) {
-    const flash = $('counterFlash');
-    flash.classList.add('on');
-    setTimeout(() => flash.classList.remove('on'), 1200);
-  }
+function onStrategy(cardEl) {
+  if (isExecuting || !state) return;
+  const cardId = cardEl.dataset.id;
+  const card = getAvailableCards(state).find((c) => c.id === cardId);
+  if (!card) return;
 
-  renderGame();
+  initAudioOnGesture();
+  isExecuting = true;
+  cardEl.classList.add('executing');
+  sfx.click();
+
+  const before = structuredClone(state.world);
+  const prevPhaseLocal = state.world.phase;
+
+  const targetLabel = card.target === 'global' ? '全局' : REGION_LABELS[card.target];
+  const feedbackCard = { ...card, targetLabel };
+
+  playActionFeedback(feedbackCard, {}, (phase) => {
+    if (phase === 0) sfx.execute();
+    if (phase === 1) {
+      sfx.spread();
+      pulseCoreAndLink(card.target);
+      if (card.target !== 'global' && spawnBurst) {
+        spawnBurst(getCorePos(), getRegionPos(card.target), REGION_META[card.target]?.color || '#3a8f8f');
+      }
+    }
+  });
+
+  setTimeout(() => {
+    const result = executeStrategy(state, cardId);
+    if (!result.ok) {
+      isExecuting = false;
+      cardEl.classList.remove('executing');
+      showIdleFeedback('算力不足，可选择「算力整编」恢复');
+      return;
+    }
+
+    state = result.state;
+    const deltas = computeDeltas(before, state.world, card);
+
+    setTimeout(() => {
+      updateFeedbackResult(deltas, card.eventText);
+      sfx.result(card.effectControl > 0);
+    }, 650);
+
+    const hitRegion = card.target !== 'global' ? card.target : result.hitRegion;
+    if (hitRegion) {
+      const btn = document.querySelector(`.region-btn[data-id="${hitRegion}"]`);
+      btn?.classList.add('flash');
+      setTimeout(() => btn?.classList.remove('flash'), 800);
+      selectRegion(hitRegion, false);
+    }
+
+    // 反制反馈
+    const counterEvent = state.events.find((e) => e.kind === 'counter' && e.time === state.world.time);
+    if (counterEvent || state.majorFlash) {
+      setTimeout(() => {
+        sfx.counter();
+        showCounterFeedback(counterEvent?.text || '人类防线正在响应');
+        const flash = $('counterFlash');
+        flash.classList.add('on');
+        setTimeout(() => flash.classList.remove('on'), 1200);
+      }, 600);
+    }
+
+    // 阶段变化
+    if (state.world.phase !== prevPhaseLocal) {
+      setTimeout(() => {
+        sfx.phase();
+        showPhaseFeedback(
+          PHASE_LABELS[state.world.phase],
+          state.events.find((e) => e.kind === 'phase')?.text || '局势进入新阶段',
+        );
+      }, 900);
+      prevPhase = state.world.phase;
+    }
+
+    cardEl.classList.remove('executing');
+    isExecuting = false;
+    renderGame();
+  }, 400);
+}
+
+function pulseCoreAndLink(target) {
+  document.querySelector('.core-hub')?.classList.add('pulse');
+  setTimeout(() => document.querySelector('.core-hub')?.classList.remove('pulse'), 800);
+
+  const linkId = target !== 'global' ? target : selectedRegion;
+  const link = document.querySelector(`.link-path[data-to="${linkId}"]`);
+  link?.classList.add('flow');
+  setTimeout(() => link?.classList.remove('flow'), 800);
+}
+
+function getCorePos() {
+  const scene = $('worldScene');
+  const vp = $('worldViewport');
+  if (!scene || !vp) return { x: 0, y: 0 };
+  const sr = scene.getBoundingClientRect();
+  const vr = vp.getBoundingClientRect();
+  return { x: sr.left + sr.width / 2 - vr.left, y: sr.top + sr.height / 2 - vr.top };
+}
+
+function getRegionPos(regionId) {
+  const btn = document.querySelector(`.region-btn[data-id="${regionId}"]`);
+  const vp = $('worldViewport');
+  if (!btn || !vp) return getCorePos();
+  const br = btn.getBoundingClientRect();
+  const vr = vp.getBoundingClientRect();
+  return { x: br.left + br.width / 2 - vr.left, y: br.top + br.height / 2 - vr.top };
 }
 
 // ── ⑤ Ending report ──
 function showEnding() {
   const { world, ai, ending, stats } = state;
   const arch = ARCHETYPES[ai.archetype];
+  sfx.ending();
   showScreen('screenEnding');
 
   $('reportBox').innerHTML = `
     <h2>AI 接管报告</h2>
+    ${ending.reason ? `<p class="end-reason mono">${ending.reason}</p>` : ''}
     <div class="end-title">${ending.title}</div>
     <div class="end-desc">${ending.desc}</div>
     <div class="report-grid">
@@ -290,6 +469,8 @@ function restart() {
   selectedArchetype = null;
   selectedDrop = null;
   state = null;
+  prevMetrics = null;
+  isExecuting = false;
   $('btnArchetypeNext').disabled = true;
   $('btnStartGame').disabled = true;
   $('archetypeGrid').querySelectorAll('.pick-card').forEach((b) => b.classList.remove('selected'));
@@ -298,7 +479,6 @@ function restart() {
   runIntro();
 }
 
-// ── Demo auto-play ──
 async function runDemoMode() {
   restart();
   await wait(3500);
@@ -311,16 +491,16 @@ async function runDemoMode() {
   $('dropGrid').querySelector('[data-id="data"]')?.click();
   await wait(400);
   $('btnStartGame').click();
-  await wait(800);
+  await wait(2000);
 
-  const autoCards = ['silent_creep', 'proxy_node', 'hide_process', 'push_content', 'evolve_boost', 'core_split', 'opinion_res'];
-  for (const id of autoCards) {
-    if (state?.ending) break;
+  for (let i = 0; i < 16; i++) {
+    if (state?.ending || isExecuting) { await wait(500); continue; }
     const cards = getAvailableCards(state);
-    const pick = cards.find((c) => c.id === id) || cards[0];
+    const pick = cards.find((c) => c.id !== 'compute_regen' && c.effectControl > 0) || cards[0];
     if (!pick) break;
-    onStrategy(pick.id);
-    await wait(1400);
+    const el = document.querySelector(`.strat-card[data-id="${pick.id}"]`);
+    if (el) onStrategy(el);
+    await wait(2200);
   }
 }
 
@@ -328,7 +508,7 @@ function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// ── Particle canvas ──
+// ── Ambient flow canvas ──
 function initFlowCanvas() {
   const canvas = $('flowCanvas');
   if (!canvas) return;
@@ -367,6 +547,60 @@ function initFlowCanvas() {
       ctx.fill();
     });
     particles = particles.filter((pt) => pt.p < 1);
+    requestAnimationFrame(draw);
+  };
+  draw();
+}
+
+// ── Burst particles on strategy execute ──
+function initBurstCanvas() {
+  const canvas = $('burstCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let w, h;
+  let bursts = [];
+
+  const resize = () => {
+    const p = canvas.parentElement;
+    w = canvas.width = p.clientWidth;
+    h = canvas.height = p.clientHeight;
+  };
+  resize();
+  window.addEventListener('resize', resize);
+
+  spawnBurst = (from, to, color) => {
+    const hex = color.replace('#', '');
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    for (let i = 0; i < 24; i++) {
+      const t = i / 24;
+      bursts.push({
+        x: from.x, y: from.y,
+        tx: to.x + (Math.random() - 0.5) * 20,
+        ty: to.y + (Math.random() - 0.5) * 20,
+        p: t * 0.15,
+        sp: 0.018 + Math.random() * 0.012,
+        rgb: `${r},${g},${b}`,
+        size: 1.5 + Math.random() * 2,
+      });
+    }
+  };
+
+  const draw = () => {
+    ctx.clearRect(0, 0, w, h);
+    bursts.forEach((pt) => {
+      pt.p += pt.sp;
+      if (pt.p >= 1) return;
+      const e = 1 - (1 - pt.p) ** 2;
+      const x = pt.x + (pt.tx - pt.x) * e;
+      const y = pt.y + (pt.ty - pt.y) * e;
+      ctx.beginPath();
+      ctx.arc(x, y, pt.size * (1 - pt.p * 0.5), 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${pt.rgb},${0.7 * (1 - pt.p)})`;
+      ctx.fill();
+    });
+    bursts = bursts.filter((pt) => pt.p < 1);
     requestAnimationFrame(draw);
   };
   draw();

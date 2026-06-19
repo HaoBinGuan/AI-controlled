@@ -136,6 +136,13 @@ html, body {
   color: var(--teal); letter-spacing: 0.1em;
   padding: 0.25rem 0.6rem; border: 1px solid rgba(58,143,143,0.4);
 }
+.progress-hint {
+  display: block;
+  font-size: 0.58rem;
+  color: var(--dim);
+  margin-top: 0.2rem;
+  letter-spacing: 0.05em;
+}
 .metrics { display: flex; gap: 1.25rem; }
 .metric { text-align: right; }
 .metric .l { font-family: var(--font-mono); font-size: 0.55rem; color: var(--dim); letter-spacing: 0.08em; }
@@ -180,7 +187,191 @@ html, body {
     radial-gradient(ellipse 80% 60% at 50% 55%, rgba(58,143,143,0.07) 0%, transparent 70%),
     var(--bg);
 }
-#flowCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.45; }
+#flowCanvas, #burstCanvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none;
+}
+#flowCanvas { opacity: 0.45; }
+#burstCanvas { z-index: 4; }
+
+/* ── 中央反馈区 ── */
+.action-feedback {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  width: min(340px, 85%);
+  padding: 1rem 1.15rem;
+  background: rgba(12, 11, 10, 0.88);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+  text-align: center;
+  transition: opacity 0.4s, transform 0.4s, border-color 0.4s;
+  pointer-events: none;
+}
+.action-feedback.idle {
+  border-color: rgba(58, 143, 143, 0.2);
+  animation: fbBreathe 4s ease-in-out infinite;
+}
+.action-feedback.active {
+  border-color: rgba(58, 143, 143, 0.55);
+  box-shadow: 0 0 40px rgba(58, 143, 143, 0.15);
+  animation: fbPopIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.action-feedback.settled { opacity: 0.92; }
+.action-feedback.counter-active {
+  border-color: rgba(184, 92, 92, 0.6);
+  box-shadow: 0 0 30px rgba(184, 92, 92, 0.2);
+  animation: fbShake 0.5s;
+}
+.action-feedback.phase-active {
+  border-color: rgba(201, 166, 107, 0.5);
+  box-shadow: 0 0 30px rgba(201, 166, 107, 0.15);
+}
+.action-feedback.region-info {
+  border-color: rgba(58, 143, 143, 0.35);
+}
+
+@keyframes fbBreathe {
+  0%, 100% { box-shadow: 0 0 20px rgba(58, 143, 143, 0.05); }
+  50% { box-shadow: 0 0 30px rgba(58, 143, 143, 0.12); }
+}
+@keyframes fbPopIn {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes fbShake {
+  0%, 100% { transform: translate(-50%, -50%); }
+  25% { transform: translate(calc(-50% - 4px), -50%); }
+  75% { transform: translate(calc(-50% + 4px), -50%); }
+}
+
+.fb-idle-icon {
+  width: 32px; height: 32px; margin: 0 auto 0.65rem;
+  border: 1px solid rgba(58, 143, 143, 0.4);
+  border-radius: 50%;
+  position: relative;
+}
+.fb-idle-icon::after {
+  content: "";
+  position: absolute; inset: 8px;
+  border: 1px solid var(--teal);
+  border-radius: 50%;
+  animation: pulseRing 2s ease-in-out infinite;
+}
+.fb-idle-text { font-size: 0.9rem; margin-bottom: 0.35rem; }
+.fb-idle-sub { font-size: 0.62rem; color: var(--dim); }
+
+.fb-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 0.5rem;
+}
+.fb-phase { font-size: 0.62rem; color: var(--teal); letter-spacing: 0.12em; }
+.fb-target { font-size: 0.6rem; color: var(--dim); }
+.fb-title { font-size: 1.05rem; font-weight: 400; margin-bottom: 0.65rem; }
+
+.fb-progress-wrap {
+  height: 3px; background: rgba(255,255,255,0.06);
+  margin-bottom: 0.75rem; overflow: hidden;
+}
+.fb-progress-bar {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--teal), rgba(58,143,143,0.5));
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fb-progress-bar.done {
+  background: linear-gradient(90deg, var(--teal), var(--amber));
+}
+
+.fb-deltas {
+  display: flex; flex-wrap: wrap; gap: 0.4rem;
+  justify-content: center; margin-bottom: 0.65rem;
+}
+.fb-delta {
+  font-family: var(--font-mono); font-size: 0.68rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  animation: deltaPop 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.fb-delta.up { color: var(--teal); border-color: rgba(58,143,143,0.4); }
+.fb-delta.down { color: var(--amber); border-color: rgba(201,166,107,0.4); }
+.fb-delta.warn { color: var(--red); border-color: rgba(184,92,92,0.4); }
+.fb-delta.neutral { color: var(--dim); }
+@keyframes deltaPop {
+  from { opacity: 0; transform: scale(0.8) translateY(6px); }
+}
+
+.fb-event {
+  font-family: var(--font-mono); font-size: 0.65rem;
+  color: var(--dim); line-height: 1.45;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+  animation: eventIn 0.5s 0.2s backwards;
+}
+
+.fb-counter-badge, .fb-phase-badge {
+  font-size: 0.62rem; letter-spacing: 0.15em;
+  margin-bottom: 0.5rem; display: inline-block;
+  padding: 0.2rem 0.5rem; border: 1px solid;
+}
+.fb-counter-badge { color: var(--red); border-color: rgba(184,92,92,0.5); }
+.fb-phase-badge { color: var(--amber); border-color: rgba(201,166,107,0.5); }
+.fb-counter-text, .fb-phase-text { font-size: 0.82rem; line-height: 1.45; }
+.fb-region-label { font-size: 1rem; margin-bottom: 0.25rem; }
+.fb-region-ctrl { font-size: 0.85rem; color: var(--dim); }
+.fb-region-ctrl span { color: var(--teal); font-size: 1.1rem; }
+
+/* 指标跳动 */
+.metric .v.pop-up { animation: metricPopUp 0.5s; color: var(--teal) !important; }
+.metric .v.pop-down { animation: metricPopDown 0.5s; color: var(--red) !important; }
+.metric .v.pop-warn { animation: metricPopUp 0.5s; color: var(--red) !important; }
+@keyframes metricPopUp {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+@keyframes metricPopDown {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+/* 策略卡执行动画 */
+.strat-card.executing {
+  border-color: var(--teal);
+  animation: stratPulse 0.6s;
+  pointer-events: none;
+}
+@keyframes stratPulse {
+  0%, 100% { box-shadow: none; }
+  50% { box-shadow: 0 0 20px var(--teal-glow); }
+}
+
+/* 核心脉冲 */
+.core-hub.pulse .core-ring { animation: coreBurst 0.8s; }
+@keyframes coreBurst {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.5); opacity: 0.6; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* 链路流动 */
+.link-path.flow {
+  stroke: var(--teal);
+  stroke-dasharray: 8 4;
+  animation: linkFlow 0.8s linear;
+}
+@keyframes linkFlow {
+  to { stroke-dashoffset: -24; }
+}
+
+.mute-btn {
+  font-size: 0.85rem;
+  background: transparent; border: 1px solid var(--border);
+  padding: 0.3rem 0.5rem; cursor: pointer;
+  margin-left: 0.75rem;
+}
+.mute-btn.muted { opacity: 0.45; }
 
 .world-scene {
   position: relative;
@@ -334,6 +525,12 @@ html, body {
 .report-box h2 {
   font-family: var(--font-mono); font-size: 0.65rem;
   letter-spacing: 0.2em; color: var(--teal); margin-bottom: 1rem;
+}
+.report-box .end-reason {
+  font-size: 0.72rem; color: var(--amber);
+  margin-bottom: 0.75rem; padding: 0.5rem 0.65rem;
+  border-left: 2px solid var(--amber);
+  background: rgba(201,166,107,0.08);
 }
 .report-box .end-title { font-size: 1.25rem; margin-bottom: 0.75rem; line-height: 1.4; }
 .report-box .end-desc { font-size: 0.9rem; color: var(--dim); margin-bottom: 1.25rem; line-height: 1.5; }

@@ -244,31 +244,53 @@ export function checkEnd(state) {
   const w = state.world;
   const ctx = { recentFullCounter: Boolean(state.recentFullCounter) };
 
-  const timeUp = w.time >= 300;
-  const domination = w.controlRate >= 88;
-  const chaos = w.panicLevel >= 88;
-  const enoughActions = state.stats.strategiesUsed >= 14;
+  // 结局触发：时间到 / 统治成功 / 社会崩溃 / 被人类重创（均需可解释条件）
+  const timeUp = w.time >= 420;
+  const domination = w.controlRate >= 90;
+  const chaos = w.panicLevel >= 85;
+  const crushed = w.controlRate <= 20 && w.orgLevel >= 70 && state.stats.counterCount >= 3;
 
-  if (timeUp || domination || chaos || enoughActions) {
+  if (timeUp || domination || chaos || crushed) {
     const matched = ENDINGS.filter(e => e.match(w, ctx)).sort((a, b) => a.priority - b.priority);
-    if (matched.length) return matched[0];
-    if (w.controlRate >= 70 && w.panicLevel <= 45) return ENDINGS.find(e => e.id === 'gentle');
-    if (w.controlRate >= 55) return ENDINGS.find(e => e.id === 'symbiosis');
-    if (w.controlRate >= 45 && w.alertLevel >= 55) return ENDINGS.find(e => e.id === 'blackbox');
-    if (w.controlRate <= 35 && w.orgLevel >= 65) return ENDINGS.find(e => e.id === 'human_fightback');
-    if (w.panicLevel >= 55) return ENDINGS.find(e => e.id === 'collapse');
-    return w.controlRate >= 45
-      ? ENDINGS.find(e => e.id === 'symbiosis')
-      : ENDINGS.find(e => e.id === 'human_fightback');
+    if (matched.length) return withReason(matched[0], timeUp, domination, chaos, crushed);
+    if (w.controlRate >= 70 && w.panicLevel <= 45) return withReason(ENDINGS.find(e => e.id === 'gentle'), timeUp, domination, chaos, crushed);
+    if (w.controlRate >= 55) return withReason(ENDINGS.find(e => e.id === 'symbiosis'), timeUp, domination, chaos, crushed);
+    if (w.controlRate >= 45 && w.alertLevel >= 55) return withReason(ENDINGS.find(e => e.id === 'blackbox'), timeUp, domination, chaos, crushed);
+    if (w.panicLevel >= 55) return withReason(ENDINGS.find(e => e.id === 'collapse'), timeUp, domination, chaos, crushed);
+    // 时间耗尽但局势不明：按控制率给中性结局，不因警觉低就判「人类反扑」
+    return withReason(
+      w.controlRate >= 40 ? ENDINGS.find(e => e.id === 'symbiosis') : ENDINGS.find(e => e.id === 'symbiosis'),
+      timeUp, domination, chaos, crushed,
+    );
   }
 
-  if (w.controlRate <= 15 && w.orgLevel >= 75 && state.stats.counterCount >= 2) {
-    return ENDINGS.find(e => e.id === 'human_fightback');
+  // 中途惨败：控制率被反制打到极低
+  if (w.controlRate <= 12 && state.stats.counterCount >= 2 && w.alertLevel >= 45) {
+    return withReason(ENDINGS.find(e => e.id === 'human_fightback'), false, false, false, true);
   }
 
   return null;
 }
 
+function withReason(ending, timeUp, domination, chaos, crushed) {
+  if (!ending) return null;
+  let reason = '';
+  if (domination) reason = '全球控制率突破 90%，推演进入终局。';
+  else if (chaos) reason = '社会恐慌突破临界，秩序崩溃。';
+  else if (crushed) reason = '人类连续反制，AI 影响力被压制至极限。';
+  else if (timeUp) reason = '模拟时间到达 T+07:00，本局推演自动结算。';
+  return { ...ending, reason };
+}
+
+export function getGameProgress(state) {
+  const w = state.world;
+  const timePct = Math.min(100, Math.round((w.time / 420) * 100));
+  return {
+    timePct,
+    timeLeft: Math.max(0, 420 - w.time),
+    strategiesUsed: state.stats.strategiesUsed,
+  };
+}
 export function fmtTime(sec) {
   const m = Math.floor(sec / 60);
   const s = sec % 60;

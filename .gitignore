@@ -1,6 +1,7 @@
 /plan
 /prototype
 /status
+/model
 node_modules/
 dist/
 *.local

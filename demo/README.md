@@ -39,8 +39,15 @@ open http://localhost:8765
 3. 右侧 **点策略卡** 执行行动（每轮 4 张可选）
 4. 点击地图区域或底部 dock 可聚焦
 5. 双击中央退出聚焦
-6. 约 **5–8 分钟**（或控制率/时间达标）触发结局
+6. **无时间限制** — 可自由扩张；控制率 ≥90% 或局势崩溃时结算
 7. 结局页可「再来一局」或「演示模式（自动播放）」
+
+## 区域切换
+
+- **点击地图上任意区域** 或 **底部 dock** 即可切换目标
+- 右侧策略卡会随选中区域更新（优先显示针对该区的策略）
+- 占领一区后仍可随时切到其他区继续扩张
+- 控制率 ≥30% 的区域会有光晕标记（已占领）
 
 ## 包含的系统
 
@@ -76,15 +83,33 @@ open http://localhost:8765
 
 **建议**：先玩 demo 确认方向，满意后再合并到 sourcecode。
 
+## 测试
+
+```bash
+cd demo
+npm install
+npm test          # 引擎逻辑单元测试（15 项）
+npm run test:watch
+```
+
+## 性能说明
+
+- Canvas 粒子特效在**新开一局前会完全停止**，避免多局叠加 `requestAnimationFrame` / `setInterval` 导致卡顿
+- 顶栏指标改为**增量更新**，不再每次整页重建 DOM
+- 策略卡使用**事件委托**，减少重复绑定
+
 ## 文件结构
 
 ```text
 demo/
 ├── index.html      # 入口（5 个屏幕）
 ├── css/style.css   # 纪录片式战情室 UI
+├── package.json    # vitest 测试
 ├── js/
 │   ├── data.js     # 卡牌、反制、结局、原型
 │   ├── engine.js   # 状态机与玩法逻辑
+│   ├── engine.test.js
+│   ├── canvasFx.js # 可启停 canvas 特效
 │   ├── audio.js    # Web Audio 音效
 │   ├── feedback.js # 中央反馈区
 │   └── app.js      # UI 与流程控制

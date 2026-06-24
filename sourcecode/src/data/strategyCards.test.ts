@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { STRATEGY_CARDS, getStrategyCardById } from './strategyCards';
 
 describe('Strategy cards data', () => {
-  it('contains 12 cards with required effect fields', () => {
-    expect(STRATEGY_CARDS).toHaveLength(12);
+  it('contains 14 cards with required effect fields', () => {
+    expect(STRATEGY_CARDS).toHaveLength(14);
 
     for (const card of STRATEGY_CARDS) {
       expect(card.name.length).toBeGreaterThan(0);
-      expect(card.cost).toBeGreaterThan(0);
+      expect(card.cost).toBeGreaterThanOrEqual(0);
       expect(card.eventText.length).toBeGreaterThan(0);
       expect(card.routes.length).toBeGreaterThan(0);
-      expect(card.timeCost).toBe(15);
+      expect(card.timeCost).toBeGreaterThan(0);
     }
   });
 

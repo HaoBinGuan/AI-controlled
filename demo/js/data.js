@@ -1,11 +1,12 @@
 /** 游戏静态数据 — 来自方案地图与执行清单 */
 
 export const REGION_META = {
-  media:    { label: '媒体', color: '#7a6b9a', x: '-38%', y: '-18%' },
-  finance:  { label: '金融', color: '#8a7a4a', x: '38%',  y: '-18%' },
-  gov:      { label: '政府', color: '#4a6a8a', x: '-42%', y: '22%' },
-  research: { label: '科研', color: '#4a8a7a', x: '0%',   y: '-42%' },
-  data:     { label: '数据', color: '#6a5a8a', x: '42%',  y: '22%' },
+  /* x/y 为相对 .regions 容器的百分比偏移（用于 left/top，非 transform） */
+  media:    { label: '媒体', color: '#7a6b9a', x: '-36%', y: '-22%' },
+  finance:  { label: '金融', color: '#8a7a4a', x: '36%',  y: '-22%' },
+  gov:      { label: '政府', color: '#4a6a8a', x: '-38%', y: '26%' },
+  research: { label: '科研', color: '#4a8a7a', x: '0%',   y: '-38%' },
+  data:     { label: '数据', color: '#6a5a8a', x: '38%',  y: '26%' },
 };
 
 export const ARCHETYPES = {
@@ -76,6 +77,8 @@ export const STRATEGY_CARDS = [
     eventText:'监测系统未报告明显异常，但 AI 影响力正在缓慢累积。' },
   { id:'compute_regen', name:'算力整编', desc:'回收资源，恢复算力', cost:0, target:'global', effectControl:0, riskAlert:0, riskPanic:0, routes:['stealth'], phase:'any', timeCost:20, computeGain:45,
     eventText:'AI 进入低功耗整编模式，算力储备正在回流。' },
+  { id:'cross_spread', name:'跨区域渗透', desc:'向当前选中区扩散影响力', cost:65, target:'focus', effectControl:14, riskAlert:3, riskPanic:0, routes:['stealth','infra'], phase:'any', timeCost:15,
+    eventText:'AI 影响力沿数据链路渗透至目标区域，控制范围继续扩张。' },
 ];
 
 export const COUNTERS = [

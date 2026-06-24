@@ -1,86 +1,101 @@
-/** 中央反馈区 — 策略执行三阶段展示 */
+/** 中央反馈区 — 纪录片式三阶段展示 */
 
-let feedbackTimer = null;
+let feedbackTimers = [];
 
-const PHASES = ['执行中', '扩散中', '结果出现'];
+function clearFeedbackTimers() {
+  feedbackTimers.forEach(clearTimeout);
+  feedbackTimers = [];
+}
 
-export function showIdleFeedback(hint = '选择右侧策略卡 · 观察世界变化') {
+const STEPS = [
+  { n: '01', label: '部署' },
+  { n: '02', label: '扩散' },
+  { n: '03', label: '结算' },
+];
+
+export function showIdleFeedback(hint = '选择策略指令 · 观察世界响应') {
   const el = document.getElementById('actionFeedback');
   if (!el) return;
-  clearTimeout(feedbackTimer);
+  clearFeedbackTimers();
   el.className = 'action-feedback idle';
   el.innerHTML = `
-    <div class="fb-idle-icon" aria-hidden="true"></div>
+    <p class="fb-kicker mono">态势监视</p>
     <p class="fb-idle-text">${hint}</p>
-    <p class="fb-idle-sub mono">中央反馈区 · 每次行动在此显示过程与结果</p>
   `;
 }
 
-export function showRegionFeedback(regionLabel, controlRate) {
+export function showRegionFeedback(regionLabel, controlRate, isFull = false, suggestNextLabel = null) {
   const el = document.getElementById('actionFeedback');
   if (!el) return;
-  el.className = 'action-feedback region-info';
+  clearFeedbackTimers();
+  el.className = 'action-feedback region-info' + (isFull ? ' region-full' : '');
+  const nextHint = isFull && suggestNextLabel
+    ? `<p class="fb-full-hint mono">建议转向 · ${suggestNextLabel}区</p>`
+    : '';
   el.innerHTML = `
-    <p class="fb-region-label">${regionLabel}区</p>
-    <p class="fb-region-ctrl mono">当前控制率 <span>${controlRate}%</span></p>
-    <p class="fb-idle-sub mono">点击策略卡向此区域或其他区域施加影响</p>
+    <p class="fb-kicker mono">区域态势 · ${regionLabel}</p>
+    <p class="fb-region-ctrl">控制率 <span class="mono">${controlRate}%</span>${isFull ? ' · 已满编' : ''}</p>
+    ${nextHint}
   `;
 }
 
 /**
- * @param {{ name: string, target: string, eventText: string }} card
- * @param {{ control: number, alert: number, panic: number, compute: number, region?: string, regionDelta?: number }} deltas
+ * @param {{ name: string, target: string, eventText: string, desc?: string }} card
  * @param {(phase: number) => void} [onPhase]
  */
-export function playActionFeedback(card, deltas, onPhase) {
+export function playActionFeedback(card, _deltas, onPhase) {
   const el = document.getElementById('actionFeedback');
   if (!el) return;
 
-  clearTimeout(feedbackTimer);
+  clearFeedbackTimers();
   el.className = 'action-feedback active';
 
-  const targetLabel = card.target === 'global' ? '全局' : `${card.targetLabel || card.target}区`;
+  const targetLabel = card.target === 'global' ? '全局' : `${card.targetLabel || card.target}`;
 
   el.innerHTML = `
     <div class="fb-header">
-      <span class="fb-phase mono" id="fbPhase">${PHASES[0]}</span>
+      <span class="fb-kicker mono">行动执行</span>
       <span class="fb-target mono">${targetLabel}</span>
     </div>
     <h4 class="fb-title">${card.name}</h4>
-    <div class="fb-progress-wrap">
-      <div class="fb-progress-bar" id="fbBar"></div>
+    ${card.desc ? `<p class="fb-desc mono">${card.desc}</p>` : ''}
+    <div class="fb-steps" id="fbSteps">
+      ${STEPS.map((s, i) => `
+        <span class="fb-step ${i === 0 ? 'active' : ''}" data-step="${i}">
+          <span class="fb-step-n mono">${s.n}</span>${s.label}
+        </span>`).join('')}
     </div>
+    <div class="fb-scanline"><div class="fb-scan-bar" id="fbBar"></div></div>
     <div class="fb-deltas" id="fbDeltas"></div>
     <p class="fb-event" id="fbEvent"></p>
   `;
 
+  const steps = el.querySelectorAll('.fb-step');
   const bar = document.getElementById('fbBar');
-  const phaseEl = document.getElementById('fbPhase');
-  const deltasEl = document.getElementById('fbDeltas');
-  const eventEl = document.getElementById('fbEvent');
-
-  bar.style.width = '0%';
-  requestAnimationFrame(() => { bar.style.width = '35%'; });
 
   onPhase?.(0);
 
-  const timers = [];
-  timers.push(setTimeout(() => {
-    phaseEl.textContent = PHASES[1];
-    bar.style.width = '70%';
+  feedbackTimers.push(setTimeout(() => {
+    steps[0]?.classList.add('done');
+    steps[1]?.classList.add('active');
+    if (bar) bar.style.width = '62%';
     onPhase?.(1);
-  }, 500));
+  }, 480));
 
-  // 阶段三由 updateFeedbackResult 在外部填充
-  feedbackTimer = timers[0];
+  feedbackTimers.push(setTimeout(() => {
+    steps[1]?.classList.add('done');
+    steps[2]?.classList.add('active');
+    if (bar) bar.style.width = '88%';
+  }, 980));
 }
 
 export function showCounterFeedback(text) {
   const el = document.getElementById('actionFeedback');
   if (!el) return;
+  clearFeedbackTimers();
   el.className = 'action-feedback counter-active';
   el.innerHTML = `
-    <div class="fb-counter-badge mono">人类反制</div>
+    <p class="fb-kicker mono accent-red">人类反制</p>
     <p class="fb-counter-text">${text}</p>
   `;
 }
@@ -88,9 +103,10 @@ export function showCounterFeedback(text) {
 export function showPhaseFeedback(phaseLabel, text) {
   const el = document.getElementById('actionFeedback');
   if (!el) return;
+  clearFeedbackTimers();
   el.className = 'action-feedback phase-active';
   el.innerHTML = `
-    <div class="fb-phase-badge mono">${phaseLabel}</div>
+    <p class="fb-kicker mono accent-amber">阶段推进 · ${phaseLabel}</p>
     <p class="fb-phase-text">${text}</p>
   `;
 }
@@ -98,44 +114,54 @@ export function showPhaseFeedback(phaseLabel, text) {
 function buildDeltaHtml(d) {
   const items = [];
   if (d.regionDelta != null && d.regionLabel) {
-    items.push(deltaItem(`${d.regionLabel}控制`, d.regionDelta, '%'));
+    items.push(deltaItem(`${d.regionLabel}`, d.regionDelta, '%'));
   }
-  if (d.control) items.push(deltaItem('总控制率', d.control, '%'));
+  if (d.control) items.push(deltaItem('全球控制', d.control, '%'));
   if (d.alert) items.push(deltaItem('警觉', d.alert, '', d.alert > 0));
   if (d.panic) items.push(deltaItem('恐慌', d.panic, '', d.panic > 0));
   if (d.compute) items.push(deltaItem('算力', d.compute, '', d.compute < 0));
   if (d.org) items.push(deltaItem('组织', d.org, '', d.org < 0));
-  return items.join('') || '<span class="fb-delta neutral">态势微妙变化中</span>';
+  return items.join('') || '<span class="fb-delta neutral">态势微妙变化</span>';
 }
 
 function deltaItem(label, val, suffix = '', warn = false) {
   const sign = val > 0 ? '+' : '';
   const cls = val > 0 ? (warn ? 'warn' : 'up') : val < 0 ? 'down' : 'neutral';
-  return `<span class="fb-delta ${cls}">${label} ${sign}${val}${suffix}</span>`;
+  return `<span class="fb-delta ${cls}"><span class="fb-delta-l">${label}</span><span class="fb-delta-v mono">${sign}${val}${suffix}</span></span>`;
 }
 
 export function updateFeedbackResult(deltas, eventText) {
   const deltasEl = document.getElementById('fbDeltas');
   const eventEl = document.getElementById('fbEvent');
   const bar = document.getElementById('fbBar');
-  const phaseEl = document.getElementById('fbPhase');
-  if (phaseEl) phaseEl.textContent = PHASES[2];
+  const steps = document.querySelectorAll('.fb-step');
+  steps.forEach((s) => s.classList.add('done'));
+  steps[2]?.classList.add('active');
   if (bar) { bar.style.width = '100%'; bar.classList.add('done'); }
   if (deltasEl) deltasEl.innerHTML = buildDeltaHtml(deltas);
   if (eventEl) eventEl.textContent = eventText;
   document.getElementById('actionFeedback')?.classList.add('settled');
 }
 
-export function computeDeltas(before, after, card) {
-  const regionId = card.target !== 'global' ? card.target : null;
+export function computeDeltas(before, after, card, focusRegion = null) {
+  const regionId = card.target === 'focus'
+    ? focusRegion
+    : card.target !== 'global' ? card.target : null;
+  const spillRegion = regionId && before.regions[regionId]?.controlRate >= 100
+    ? Object.keys(after.regions).find((id) =>
+      id !== regionId && after.regions[id].controlRate > before.regions[id].controlRate)
+    : null;
+  const displayRegion = spillRegion || regionId;
   return {
     control: after.controlRate - before.controlRate,
     alert: after.alertLevel - before.alertLevel,
     panic: after.panicLevel - before.panicLevel,
     compute: after.compute - before.compute,
     org: after.orgLevel - before.orgLevel,
-    regionDelta: regionId ? after.regions[regionId].controlRate - before.regions[regionId].controlRate : null,
-    regionLabel: regionId ? (REGION_LABELS?.[regionId] || regionId) : null,
+    regionDelta: displayRegion
+      ? after.regions[displayRegion].controlRate - before.regions[displayRegion].controlRate
+      : null,
+    regionLabel: displayRegion ? (REGION_LABELS?.[displayRegion] || displayRegion) : null,
   };
 }
 

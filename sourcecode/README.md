@@ -1,17 +1,12 @@
 # 我用 AI 统治了世界 · 模拟器
 
-面向短视频传播的 2.5D AI 接管世界模拟器（MVP 源码）。
+面向短视频传播的 2.5D AI 接管世界模拟器（正式源码）。
 
 ## 技术栈
 
-- React 19 + TypeScript
+- React 19 + TypeScript + Three.js (R3F)
 - Vite 6
 - Vitest + Testing Library
-
-## 环境要求
-
-- Node.js 20+
-- npm 10+
 
 ## 本地开发
 
@@ -21,37 +16,30 @@ npm install
 npm run dev
 ```
 
-浏览器访问终端输出的本地地址（默认 `http://localhost:5173`）。
+浏览器访问 `http://localhost:5173`，完整流程：开场 → 选 AI → 选落点 → 主循环 → 结局报告。
 
 ## 常用命令
 
 ```bash
 npm run dev        # 启动开发服务器
 npm run build      # 类型检查 + 生产构建
-npm run preview    # 预览生产构建
-npm run test       # 运行全部测试
-npm run typecheck  # 仅 TypeScript 类型检查
+npm run test       # 55 项测试
+npm run typecheck  # TypeScript 检查
 ```
 
 ## 目录结构
 
 ```
-sourcecode/
-├── index.html          # 入口 HTML
-├── src/
-│   ├── App.tsx         # 应用主页面（第十二步基础页）
-│   ├── constants.ts    # 项目常量
-│   ├── main.tsx        # React 挂载入口
-│   ├── styles/         # 全局样式（第三步视觉规范）
-│   └── test/           # 测试配置与用例
-├── vite.config.ts
-└── vitest.config.ts
+sourcecode/src/
+├── game/           # 引擎、反制、GameProvider
+├── screens/        # 开场 / 选原型 / 落点 / 结局
+├── components/     # HUD、地图、面板
+├── models/         # WorldState、Ending 等
+└── data/           # 策略卡静态数据
 ```
 
 ## 当前进度
 
-- [x] 第十二步：应用基础项目 + 主页面壳
-- [ ] 第十三步：主界面五区布局
-- [ ] 后续：状态模型、地图、策略交互
+执行清单第十五至三十步已在源码中实现，详见 `/status/15-30-完整玩法闭环.md`（待人工审核打勾）。
 
-策划与原型文档见仓库 `/status` 与 `/prototype` 目录。
+可玩 HTML 参考实现见 `/demo`。

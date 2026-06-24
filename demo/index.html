@@ -43,7 +43,8 @@
   <!-- ④ 主游戏 -->
   <section class="screen hidden" id="screenGame">
     <header class="top-bar">
-      <div>
+      <div class="brand">
+        <span class="brand-kicker mono">模拟推演</span>
         <div class="brand-title">我用 AI 统治了世界</div>
         <span class="phase-badge" id="phaseBadge">I · 潜伏期</span>
         <span class="progress-hint mono" id="progressHint">推演进度 0%</span>
@@ -70,26 +71,51 @@
       </aside>
 
       <div class="world-viewport" id="worldViewport">
-        <canvas id="flowCanvas" aria-hidden="true"></canvas>
-        <canvas id="burstCanvas" aria-hidden="true"></canvas>
-
-        <!-- 中央反馈区 -->
-        <div class="action-feedback idle" id="actionFeedback">
-          <div class="fb-idle-icon" aria-hidden="true"></div>
-          <p class="fb-idle-text">选择右侧策略卡 · 观察世界变化</p>
-          <p class="fb-idle-sub mono">中央反馈区 · 每次行动在此显示过程与结果</p>
-        </div>
-
-        <div class="world-scene" id="worldScene">
-          <div class="world-floor"></div>
-          <div class="regions" id="regionsEl"></div>
-          <div class="core-hub">
-            <div class="core-ring"></div>
-            <div class="core-glow"></div>
-            <span class="core-lbl">AI 核心</span>
+        <div class="world-map-area" id="worldMapArea">
+          <div class="world-map-frame" aria-hidden="true">
+            <span class="frame-corner frame-tl"></span>
+            <span class="frame-corner frame-tr"></span>
+            <span class="frame-corner frame-bl"></span>
+            <span class="frame-corner frame-br"></span>
+            <span class="frame-label mono">GLOBAL SIM · TACTICAL BOARD</span>
           </div>
-          <svg class="links-svg" viewBox="0 0 400 400" aria-hidden="true" id="linksSvg"></svg>
+
+          <div class="world-cinematic-bg" aria-hidden="true">
+            <div class="cin-ray cin-ray-1"></div>
+            <div class="cin-ray cin-ray-2"></div>
+            <div class="cin-ray cin-ray-3"></div>
+          </div>
+
+          <canvas id="sceneCanvas" aria-hidden="true"></canvas>
+          <canvas id="globeCanvas" aria-hidden="true"></canvas>
+          <canvas id="flowCanvas" aria-hidden="true"></canvas>
+          <canvas id="burstCanvas" aria-hidden="true"></canvas>
+
+          <div class="world-scene" id="worldScene">
+            <div class="world-floor"></div>
+            <div class="world-globe-halo" aria-hidden="true"></div>
+            <div class="regions" id="regionsEl"></div>
+            <div class="core-hub">
+              <div class="core-orbit core-orbit-1"></div>
+              <div class="core-orbit core-orbit-2"></div>
+              <div class="core-ring"></div>
+              <div class="core-ring core-ring-2"></div>
+              <div class="core-glow"></div>
+              <span class="core-lbl">AI 核心</span>
+            </div>
+            <svg class="links-svg" viewBox="0 0 400 400" aria-hidden="true" id="linksSvg"></svg>
+          </div>
+
+          <div class="region-hover-ring" id="regionHoverRing" aria-hidden="true"></div>
+          <div class="region-tooltip hidden" id="regionTooltip" role="tooltip"></div>
+
+          <!-- 反馈浮层：叠在地图顶部，不占竖向文档流 -->
+          <div class="action-feedback idle" id="actionFeedback">
+            <p class="fb-kicker mono">态势监视</p>
+            <p class="fb-idle-text">选择策略指令 · 观察世界响应</p>
+          </div>
         </div>
+
         <nav class="region-dock" id="regionDock"></nav>
       </div>
 
@@ -101,7 +127,9 @@
       </aside>
     </div>
 
-    <div class="event-bar" id="eventBar"></div>
+    <footer class="event-ticker" id="eventTicker" aria-label="战情事件流">
+      <div class="ticker-track" id="tickerTrack"></div>
+    </footer>
   </section>
 
   <!-- ⑤ 结局报告 -->

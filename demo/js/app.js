@@ -1,15 +1,24 @@
+import { startCanvasFx, stopCanvasFx, spawnBurst, setRegionTargetProvider } from './canvasFx.js';
+import { startGlobeFx, stopGlobeFx, updateGlobeRegions } from './globeFx.js';
+import { startSceneComposer, stopSceneComposer, setSceneTargetProvider } from './sceneComposer.js';
 import {
   ARCHETYPES, REGION_META, ROUTE_LABELS, PHASE_LABELS, INTRO_LINES,
 } from './data.js';
 import {
   createGameState, executeStrategy, getAvailableCards, fmtTime,
-  dominantRoute, REGION_LABELS, getGameProgress,
+  dominantRoute, REGION_LABELS, getGameProgress, findWeakestRegion, regionIsFull,
 } from './engine.js';
 import { sfx, setMuted, isMuted, initAudioOnGesture } from './audio.js';
 import {
   showIdleFeedback, showRegionFeedback, playActionFeedback,
   showCounterFeedback, showPhaseFeedback, computeDeltas, updateFeedbackResult,
 } from './feedback.js';
+import {
+  focusCamera, resetCamera, animateValue, renderEventTicker,
+} from './interactions.js';
+import {
+  updateRegionVisuals, bindRegionInteractions, getRegionCanvasTargets,
+} from './regionFx.js';
 
 /** @type {ReturnType<typeof createGameState> | null} */
 let state = null;
@@ -20,8 +29,10 @@ let introTimer = null;
 let prevMetrics = null;
 let prevPhase = null;
 let isExecuting = false;
-/** @type {((from: {x:number,y:number}, to: {x:number,y:number}, color: string) => void) | null} */
-let spawnBurst = null;
+let suppressMetricSfx = false;
+let metricsReady = false;
+let canvasResizeHandler = null;
+let globeStopHandler = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,11 +45,14 @@ function showScreen(id) {
 
 function fadeToScreen(fromId, toId) {
   const from = $(fromId);
+  const to = $(toId);
   from.classList.add('fade-out');
   setTimeout(() => {
     from.classList.remove('fade-out');
     showScreen(toId);
-  }, 500);
+    to?.classList.add('fade-in');
+    setTimeout(() => to?.classList.remove('fade-in'), 600);
+  }, 480);
 }
 
 // ── Mute toggle ──
@@ -87,8 +101,9 @@ $('btnSkipIntro').addEventListener('click', () => {
 
 // ── ② Archetype pick ──
 function renderArchetypes() {
-  $('archetypeGrid').innerHTML = Object.values(ARCHETYPES).map((a) => `
-    <button type="button" class="pick-card" data-id="${a.id}">
+  $('archetypeGrid').innerHTML = Object.values(ARCHETYPES).map((a, i) => `
+    <button type="button" class="pick-card" data-id="${a.id}" style="--i:${i}">
+      <span class="pick-index mono">${String(i + 1).padStart(2, '0')}</span>
       <h3>${a.label}</h3>
       <p>${a.desc}</p>
       <span class="tag">${a.tagline}</span>
@@ -115,8 +130,9 @@ $('btnArchetypeNext').addEventListener('click', () => {
 
 // ── ③ Drop zone pick ──
 function renderDropZones() {
-  $('dropGrid').innerHTML = Object.entries(REGION_META).map(([id, m]) => `
-    <button type="button" class="pick-card" data-id="${id}">
+  $('dropGrid').innerHTML = Object.entries(REGION_META).map(([id, m], i) => `
+    <button type="button" class="pick-card" data-id="${id}" style="--i:${i}">
+      <span class="pick-index mono">${String(i + 1).padStart(2, '0')}</span>
       <h3>${m.label}区</h3>
       <p>${dropDesc(id)}</p>
       <span class="tag">初始控制 +10%</span>
@@ -150,14 +166,28 @@ $('btnStartGame').addEventListener('click', () => {
   if (!selectedArchetype || !selectedDrop) return;
   initAudioOnGesture();
   sfx.execute();
+  stopCanvasFx();
+  stopGlobeFx();
+  stopSceneComposer();
+  if (canvasResizeHandler) {
+    window.removeEventListener('resize', canvasResizeHandler);
+    canvasResizeHandler = null;
+  }
   state = createGameState(selectedArchetype, selectedDrop);
   prevMetrics = null;
   prevPhase = state.world.phase;
   fadeToScreen('screenDrop', 'screenGame');
   initGameUI();
+  ensureMetricsBar();
+  bindStrategyDelegation();
   renderGame();
-  initFlowCanvas();
-  initBurstCanvas();
+  focusCamera(selectedDrop || selectedRegion);
+  setRegionTargetProvider(() => (state ? getRegionCanvasTargets(state) : []));
+  setSceneTargetProvider(() => (state ? getRegionCanvasTargets(state) : []));
+  startSceneComposer($('sceneCanvas'));
+  globeStopHandler = startGlobeFx($('globeCanvas'));
+  if (state) updateGlobeRegions(state.world);
+  canvasResizeHandler = startCanvasFx($('flowCanvas'), $('burstCanvas'));
   showIdleFeedback();
 });
 
@@ -165,9 +195,13 @@ $('btnStartGame').addEventListener('click', () => {
 function initGameUI() {
   const regionsEl = $('regionsEl');
   regionsEl.innerHTML = Object.entries(REGION_META).map(([id, m]) => `
-    <button type="button" class="region-btn" data-id="${id}"
-      style="--x:${m.x}; --y:${m.y}; --c:${m.color}">
-      <span class="region-plat"></span>
+    <button type="button" class="region-btn ctrl-dormant" data-id="${id}"
+      style="--x:${m.x}; --y:${m.y}; --c:${m.color}; --ctrl:0">
+      <span class="region-aura" aria-hidden="true"></span>
+      <span class="region-plat">
+        <span class="region-fill" aria-hidden="true"></span>
+        <span class="region-beacon" aria-hidden="true"></span>
+      </span>
       <span class="lbl">${m.label}</span>
       <span class="pct" data-pct="${id}">0%</span>
     </button>
@@ -203,10 +237,41 @@ function initGameUI() {
     return `<path class="link-path" data-to="${id}" d="${paths[id]}"/>`;
   }).join('');
 
-  selectRegion(selectedDrop || 'media', false);
+  selectRegion(selectedDrop || 'media');
+
+  $('worldViewport')?.addEventListener('dblclick', () => {
+    resetCamera();
+    sfx.click();
+  });
+
+  bindRegionInteractions(() => state);
 }
 
-function selectRegion(id, playSound = true) {
+function ensureMetricsBar() {
+  if (metricsReady) return;
+  $('metricsBar').innerHTML = `
+    <div class="metric"><div class="l">时间</div><div class="v" data-m="time">T+00:00</div></div>
+    <div class="metric"><div class="l">控制率</div><div class="v teal" data-m="control">0%</div></div>
+    <div class="metric"><div class="l">警觉</div><div class="v" data-m="alert">0</div></div>
+    <div class="metric"><div class="l">恐慌</div><div class="v" data-m="panic">0</div></div>
+    <div class="metric"><div class="l">算力</div><div class="v" data-m="compute">0</div></div>
+    <div class="metric"><div class="l">组织</div><div class="v" data-m="org">0</div></div>
+  `;
+  metricsReady = true;
+}
+
+function bindStrategyDelegation() {
+  const list = $('strategyList');
+  if (!list || list.dataset.bound) return;
+  list.dataset.bound = '1';
+  list.addEventListener('click', (e) => {
+    const card = e.target.closest('.strat-card:not(.disabled)');
+    if (card?.dataset.id) onStrategy(card.dataset.id);
+  });
+}
+
+function selectRegion(id) {
+  if (!id) return;
   selectedRegion = id;
   document.querySelectorAll('.region-btn').forEach((el) => {
     el.classList.toggle('sel', el.dataset.id === id);
@@ -217,18 +282,55 @@ function selectRegion(id, playSound = true) {
   document.querySelectorAll('.link-path').forEach((el) => {
     el.classList.toggle('on', el.dataset.to === id);
   });
-  $('gameStage').classList.add('focus-mode');
 
-  if (state && !isExecuting) {
+  focusCamera(id);
+
+  if (state) {
     const r = state.world.regions[id];
-    showRegionFeedback(REGION_META[id].label, r.controlRate);
+    const weakest = findWeakestRegion(state.world, id);
+    showRegionFeedback(REGION_META[id].label, r.controlRate, r.controlRate >= 100, REGION_META[weakest]?.label);
+    renderStrategyPanel();
   }
 }
 
-$('worldViewport')?.addEventListener('dblclick', () => {
-  $('gameStage').classList.remove('focus-mode');
-  if (!isExecuting) showIdleFeedback();
-});
+function renderStrategyPanel() {
+  if (!state) return;
+  const { world, ending } = state;
+  const regionLabel = REGION_META[selectedRegion]?.label || selectedRegion;
+  const r = world.regions[selectedRegion];
+  const isFull = regionIsFull(world, selectedRegion);
+  const weakest = findWeakestRegion(world, selectedRegion);
+  const weakestLabel = weakest ? REGION_META[weakest]?.label : '—';
+  const cards = getAvailableCards(state, selectedRegion);
+
+  let hintExtra = '';
+  if (isFull) {
+    hintExtra = `<p class="target-warn mono">⚠ ${regionLabel}区已满 100% · 请点选<strong>${weakestLabel}区</strong>等未控区域，或使用下方针对其他区的策略</p>`;
+  }
+
+  $('strategyList').innerHTML = `
+    <p class="target-hint mono">目标区域 · <span>${regionLabel}</span>${isFull ? ' · 已满编' : ''}</p>
+    ${hintExtra}
+    <div class="strat-cards">${cards.map((c, i) => {
+      const disabled = world.compute < c.cost || ending || isExecuting;
+      const targetKey = c.target === 'focus' ? selectedRegion : c.target;
+      const targetLabel = c.target === 'global' ? '全局' : c.target === 'focus' ? regionLabel : REGION_LABELS[c.target];
+      const isFocus = targetKey === selectedRegion;
+      return `
+        <div class="strat-card ${disabled ? 'disabled' : ''} ${isFocus ? 'focus-target' : ''}"
+          data-id="${c.id}" style="--i:${i}">
+          <div class="strat-head">
+            <h4>${c.name}</h4>
+            <span class="strat-cost mono">${c.cost}</span>
+          </div>
+          <p class="strat-desc mono">${c.desc || ''}</p>
+          <div class="strat-meta mono">
+            <span>${targetLabel}${c.effectControl ? ` · +${c.effectControl}%` : ''}</span>
+            <span class="strat-action">执行 →</span>
+          </div>
+        </div>`;
+    }).join('') || '<p class="strat-empty mono">算力不足 · 可选「算力整编」恢复</p>'}</div>`;
+}
 
 function renderGame() {
   if (!state) return;
@@ -239,7 +341,7 @@ function renderGame() {
   const progress = getGameProgress(state);
   const progressHint = document.getElementById('progressHint');
   if (progressHint) {
-    progressHint.textContent = `推演进度 ${progress.timePct}% · 剩余 ${fmtTime(progress.timeLeft)}`;
+    progressHint.textContent = `无时间限制 · 已执行 ${progress.strategiesUsed} 次策略`;
   }
   $('aiName').textContent = arch.label;
   $('aiSub').textContent = `Lv.${ai.level} · 节点 ${ai.nodes} · 隐蔽 ${ai.stealth}`;
@@ -255,138 +357,148 @@ function renderGame() {
     org: world.orgLevel,
   };
 
-  $('metricsBar').innerHTML = `
-    <div class="metric"><div class="l">时间</div><div class="v" data-m="time">${metrics.time}</div></div>
-    <div class="metric"><div class="l">控制率</div><div class="v teal" data-m="control">${metrics.control}%</div></div>
-    <div class="metric"><div class="l">警觉</div><div class="v ${metrics.alert >= 40 ? 'up' : ''}" data-m="alert">${metrics.alert}${metrics.alert >= 40 ? ' ↑' : ''}</div></div>
-    <div class="metric"><div class="l">恐慌</div><div class="v" data-m="panic">${metrics.panic}</div></div>
-    <div class="metric"><div class="l">算力</div><div class="v" data-m="compute">${metrics.compute}</div></div>
-    <div class="metric"><div class="l">组织</div><div class="v" data-m="org">${metrics.org}</div></div>
-  `;
+  updateMetricText('time', metrics.time);
+  const prev = prevMetrics || metrics;
+  animateMetric('control', prev.control, metrics.control, '%');
+  animateMetric('alert', prev.alert, metrics.alert, metrics.alert >= 40 ? ' ↑' : '');
+  animateMetric('panic', prev.panic, metrics.panic);
+  animateMetric('compute', prev.compute, metrics.compute);
+  animateMetric('org', prev.org, metrics.org);
 
-  if (prevMetrics) {
-    animateMetricPop('control', metrics.control, prevMetrics.control, false);
-    animateMetricPop('alert', metrics.alert, prevMetrics.alert, true);
-    animateMetricPop('panic', metrics.panic, prevMetrics.panic, true);
-    animateMetricPop('compute', metrics.compute, prevMetrics.compute, false);
+  if (prevMetrics && !suppressMetricSfx) {
+    if (metrics.control !== prevMetrics.control) sfx.metricUp();
+    if (metrics.alert > prevMetrics.alert || metrics.panic > prevMetrics.panic) sfx.metricDown();
   }
   prevMetrics = { ...metrics };
+
+  const weakest = findWeakestRegion(world);
 
   for (const [id, r] of Object.entries(world.regions)) {
     const el = document.querySelector(`[data-pct="${id}"]`);
     const dock = document.querySelector(`[data-dock-pct="${id}"]`);
+    const btn = document.querySelector(`.region-btn[data-id="${id}"]`);
     if (el) el.textContent = `${r.controlRate}%`;
     if (dock) dock.textContent = `${r.controlRate}%`;
+    if (weakest === id) btn?.classList.add('suggest');
+    else btn?.classList.remove('suggest');
   }
+  updateRegionVisuals(world);
+  updateGlobeRegions(world);
 
-  const cards = getAvailableCards(state);
-  $('strategyList').innerHTML = cards.map((c) => {
-    const disabled = world.compute < c.cost || ending || isExecuting;
-    const targetLabel = c.target === 'global' ? '全局' : REGION_LABELS[c.target];
-    return `
-      <div class="strat-card ${disabled ? 'disabled' : ''}" data-id="${c.id}">
-        <h4>${c.name}</h4>
-        <div class="meta">
-          <span>${targetLabel} · 控制+${c.effectControl || '—'}</span>
-          <span class="cost">算力 ${c.cost}</span>
-        </div>
-      </div>`;
-  }).join('') || '<p style="font-size:0.8rem;color:var(--dim)">算力不足或本阶段无可用策略</p>';
+  renderStrategyPanel();
 
-  if (!isExecuting) {
-    $('strategyList').querySelectorAll('.strat-card:not(.disabled)').forEach((el) => {
-      el.addEventListener('click', () => onStrategy(el));
-    });
-  }
-
-  $('eventBar').innerHTML = events.slice(0, 8).map((e) => {
-    const cls = e.kind === 'counter' ? 'counter' : e.highlight ? 'highlight' : '';
-    return `<div class="event-item ${cls}"><time>${fmtTime(e.time)}</time>${e.text}</div>`;
-  }).join('');
+  renderEventTicker(events);
 
   if (ending) setTimeout(showEnding, 1800);
 }
 
-function animateMetricPop(key, now, prev, warnOnUp) {
+function animateMetric(key, from, to, suffix = '') {
   const el = document.querySelector(`[data-m="${key}"]`);
-  if (!el || now === prev) return;
-  el.classList.remove('pop-up', 'pop-down', 'pop-warn');
-  void el.offsetWidth;
-  if (now > prev) {
-    el.classList.add(warnOnUp ? 'pop-warn' : 'pop-up');
-    sfx.metricUp();
-  } else {
-    el.classList.add('pop-down');
-    sfx.metricDown();
+  if (!el) return;
+  const fromNum = typeof from === 'number' ? from : parseInt(String(from), 10) || 0;
+  const toNum = typeof to === 'number' ? to : parseInt(String(to), 10) || 0;
+  if (key === 'time') {
+    el.textContent = to;
+    return;
   }
+  el.classList.remove('pop-up', 'pop-down', 'pop-warn');
+  if (toNum !== fromNum) {
+    void el.offsetWidth;
+    el.classList.add(key === 'control' ? 'pop-up' : (key === 'alert' || key === 'panic') && toNum > fromNum ? 'pop-warn' : 'pop-up');
+  }
+  if (key === 'control') el.className = 'v teal';
+  else if (key === 'alert' && toNum >= 40) el.className = 'v up';
+  else el.className = 'v';
+  animateValue(el, fromNum, toNum, { suffix });
 }
 
-function onStrategy(cardEl) {
+function updateMetricText(key, text, extraClass = null) {
+  const el = document.querySelector(`[data-m="${key}"]`);
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'v' + (extraClass ? ` ${extraClass}` : key === 'control' ? ' teal' : '');
+}
+
+function onStrategy(cardId) {
   if (isExecuting || !state) return;
-  const cardId = cardEl.dataset.id;
-  const card = getAvailableCards(state).find((c) => c.id === cardId);
+  const card = getAvailableCards(state, selectedRegion).find((c) => c.id === cardId);
   if (!card) return;
 
   initAudioOnGesture();
   isExecuting = true;
-  cardEl.classList.add('executing');
+  suppressMetricSfx = true;
   sfx.click();
+
+  document.querySelectorAll('.strat-card').forEach((el) => el.classList.remove('executing'));
+  document.querySelector(`.strat-card[data-id="${cardId}"]`)?.classList.add('executing');
 
   const before = structuredClone(state.world);
   const prevPhaseLocal = state.world.phase;
 
-  const targetLabel = card.target === 'global' ? '全局' : REGION_LABELS[card.target];
-  const feedbackCard = { ...card, targetLabel };
+  const targetRegion = card.target === 'focus' ? selectedRegion : card.target;
+  const targetLabel = card.target === 'global' ? '全局' : REGION_LABELS[targetRegion] || REGION_META[targetRegion]?.label;
 
-  playActionFeedback(feedbackCard, {}, (phase) => {
+  playActionFeedback({ ...card, targetLabel }, {}, (phase) => {
     if (phase === 0) sfx.execute();
     if (phase === 1) {
       sfx.spread();
-      pulseCoreAndLink(card.target);
-      if (card.target !== 'global' && spawnBurst) {
-        spawnBurst(getCorePos(), getRegionPos(card.target), REGION_META[card.target]?.color || '#3a8f8f');
+      pulseCoreAndLink(targetRegion);
+      if (targetRegion && targetRegion !== 'global') {
+        spawnBurst(getCorePos(), getRegionPos(targetRegion), REGION_META[targetRegion]?.color || '#3a8f8f');
       }
     }
   });
 
   setTimeout(() => {
-    const result = executeStrategy(state, cardId);
+    const result = executeStrategy(state, cardId, selectedRegion);
     if (!result.ok) {
       isExecuting = false;
-      cardEl.classList.remove('executing');
-      showIdleFeedback('算力不足，可选择「算力整编」恢复');
+      suppressMetricSfx = false;
+      document.querySelectorAll('.strat-card').forEach((el) => el.classList.remove('executing'));
+      if (result.reason === 'region_full') {
+        const w = findWeakestRegion(state.world, selectedRegion);
+        showIdleFeedback(`该区已满 · 请切换至${REGION_META[w]?.label || '其他'}区`);
+      } else {
+        showIdleFeedback('算力不足，可选择「算力整编」恢复');
+      }
+      renderStrategyPanel();
       return;
     }
 
     state = result.state;
-    const deltas = computeDeltas(before, state.world, card);
+    const deltas = computeDeltas(before, state.world, card, selectedRegion);
 
     setTimeout(() => {
       updateFeedbackResult(deltas, card.eventText);
       sfx.result(card.effectControl > 0);
     }, 650);
 
-    const hitRegion = card.target !== 'global' ? card.target : result.hitRegion;
+    const hitRegion = result.hitRegion || (targetRegion !== 'global' ? targetRegion : null);
     if (hitRegion) {
-      const btn = document.querySelector(`.region-btn[data-id="${hitRegion}"]`);
-      btn?.classList.add('flash');
-      setTimeout(() => btn?.classList.remove('flash'), 800);
-      selectRegion(hitRegion, false);
+      document.querySelector(`.region-btn[data-id="${hitRegion}"]`)?.classList.add('flash');
+      setTimeout(() => document.querySelector(`.region-btn[data-id="${hitRegion}"]`)?.classList.remove('flash'), 800);
     }
 
-    // 反制反馈
+    setTimeout(() => {
+      if (state && !state.ending) {
+        const r = state.world.regions[selectedRegion];
+        showRegionFeedback(
+          REGION_META[selectedRegion].label, r.controlRate, r.controlRate >= 100,
+          REGION_META[findWeakestRegion(state.world, selectedRegion)]?.label,
+        );
+      }
+    }, 1700);
+
     const counterEvent = state.events.find((e) => e.kind === 'counter' && e.time === state.world.time);
     if (counterEvent || state.majorFlash) {
       setTimeout(() => {
         sfx.counter();
         showCounterFeedback(counterEvent?.text || '人类防线正在响应');
-        const flash = $('counterFlash');
-        flash.classList.add('on');
-        setTimeout(() => flash.classList.remove('on'), 1200);
+        $('counterFlash')?.classList.add('on');
+        setTimeout(() => $('counterFlash')?.classList.remove('on'), 1200);
       }, 600);
     }
 
-    // 阶段变化
     if (state.world.phase !== prevPhaseLocal) {
       setTimeout(() => {
         sfx.phase();
@@ -398,10 +510,11 @@ function onStrategy(cardEl) {
       prevPhase = state.world.phase;
     }
 
-    cardEl.classList.remove('executing');
     isExecuting = false;
+    suppressMetricSfx = false;
+    document.querySelectorAll('.strat-card').forEach((el) => el.classList.remove('executing'));
     renderGame();
-  }, 400);
+  }, 300);
 }
 
 function pulseCoreAndLink(target) {
@@ -466,6 +579,15 @@ function showEnding() {
 }
 
 function restart() {
+  stopCanvasFx();
+  stopGlobeFx();
+  stopSceneComposer();
+  clearTimeout(introTimer);
+  resetCamera();
+  if (canvasResizeHandler) {
+    window.removeEventListener('resize', canvasResizeHandler);
+    canvasResizeHandler = null;
+  }
   selectedArchetype = null;
   selectedDrop = null;
   state = null;
@@ -495,11 +617,11 @@ async function runDemoMode() {
 
   for (let i = 0; i < 16; i++) {
     if (state?.ending || isExecuting) { await wait(500); continue; }
-    const cards = getAvailableCards(state);
+    const cards = getAvailableCards(state, selectedRegion);
     const pick = cards.find((c) => c.id !== 'compute_regen' && c.effectControl > 0) || cards[0];
     if (!pick) break;
     const el = document.querySelector(`.strat-card[data-id="${pick.id}"]`);
-    if (el) onStrategy(el);
+    if (pick) onStrategy(pick.id);
     await wait(2200);
   }
 }
@@ -508,105 +630,8 @@ function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// ── Ambient flow canvas ──
-function initFlowCanvas() {
-  const canvas = $('flowCanvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  let w, h, particles = [];
-
-  const resize = () => {
-    const p = canvas.parentElement;
-    w = canvas.width = p.clientWidth;
-    h = canvas.height = p.clientHeight;
-  };
-  resize();
-  window.addEventListener('resize', resize);
-
-  const targets = () => [
-    { x: w * 0.32, y: h * 0.38 }, { x: w * 0.68, y: h * 0.38 },
-    { x: w * 0.28, y: h * 0.58 }, { x: w * 0.5, y: h * 0.32 },
-    { x: w * 0.72, y: h * 0.58 },
-  ];
-
-  setInterval(() => {
-    const t = targets()[Math.floor(Math.random() * 5)];
-    particles.push({ x: w * 0.5, y: h * 0.48, tx: t.x, ty: t.y, p: 0, sp: 0.004 + Math.random() * 0.004 });
-    if (particles.length > 35) particles.shift();
-  }, 200);
-
-  const draw = () => {
-    ctx.clearRect(0, 0, w, h);
-    particles.forEach((pt) => {
-      pt.p += pt.sp;
-      if (pt.p >= 1) return;
-      const e = 1 - (1 - pt.p) ** 2;
-      ctx.beginPath();
-      ctx.arc(pt.x + (pt.tx - pt.x) * e, pt.y + (pt.ty - pt.y) * e, 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(58,143,143,${0.5 * (1 - pt.p)})`;
-      ctx.fill();
-    });
-    particles = particles.filter((pt) => pt.p < 1);
-    requestAnimationFrame(draw);
-  };
-  draw();
-}
-
-// ── Burst particles on strategy execute ──
-function initBurstCanvas() {
-  const canvas = $('burstCanvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  let w, h;
-  let bursts = [];
-
-  const resize = () => {
-    const p = canvas.parentElement;
-    w = canvas.width = p.clientWidth;
-    h = canvas.height = p.clientHeight;
-  };
-  resize();
-  window.addEventListener('resize', resize);
-
-  spawnBurst = (from, to, color) => {
-    const hex = color.replace('#', '');
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    for (let i = 0; i < 24; i++) {
-      const t = i / 24;
-      bursts.push({
-        x: from.x, y: from.y,
-        tx: to.x + (Math.random() - 0.5) * 20,
-        ty: to.y + (Math.random() - 0.5) * 20,
-        p: t * 0.15,
-        sp: 0.018 + Math.random() * 0.012,
-        rgb: `${r},${g},${b}`,
-        size: 1.5 + Math.random() * 2,
-      });
-    }
-  };
-
-  const draw = () => {
-    ctx.clearRect(0, 0, w, h);
-    bursts.forEach((pt) => {
-      pt.p += pt.sp;
-      if (pt.p >= 1) return;
-      const e = 1 - (1 - pt.p) ** 2;
-      const x = pt.x + (pt.tx - pt.x) * e;
-      const y = pt.y + (pt.ty - pt.y) * e;
-      ctx.beginPath();
-      ctx.arc(x, y, pt.size * (1 - pt.p * 0.5), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${pt.rgb},${0.7 * (1 - pt.p)})`;
-      ctx.fill();
-    });
-    bursts = bursts.filter((pt) => pt.p < 1);
-    requestAnimationFrame(draw);
-  };
-  draw();
-}
-
 // ── Boot ──
+bindStrategyDelegation();
 renderArchetypes();
 renderDropZones();
 showScreen('screenIntro');

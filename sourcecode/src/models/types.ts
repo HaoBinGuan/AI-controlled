@@ -6,7 +6,7 @@ export type RouteTag = 'opinion' | 'economy' | 'infra' | 'evolution' | 'chaos' |
 
 export type StrategyPhase = 'early' | 'mid' | 'late' | 'any';
 
-export type StrategyTarget = RegionType | 'global';
+export type StrategyTarget = RegionType | 'global' | 'focus';
 
 export type GamePhase = 'stealth' | 'expand' | 'expose' | 'confront' | 'ending';
 
@@ -63,6 +63,41 @@ export interface StrategyCard {
   routes: RouteTag[];
   phase: StrategyPhase;
   timeCost: number;
+  nodeGain?: number;
+  levelGain?: number;
+  computeGain?: number;
+  orgDelta?: number;
+  govStability?: number;
+}
+
+export type GameScreen = 'intro' | 'archetype' | 'drop' | 'game' | 'ending';
+
+export interface GameStats {
+  humanHoldTime: number | null;
+  counterCount: number;
+  strategiesUsed: number;
+  routeCounts: Partial<Record<RouteTag, number>>;
+  dropZone: RegionType | null;
+}
+
+export interface ResolvedEnding extends Ending {
+  reason: string;
+}
+
+export interface RuntimeGameState {
+  screen: GameScreen;
+  world: WorldState;
+  ai: AICore;
+  events: GameEvent[];
+  ending: ResolvedEnding | null;
+  stats: GameStats;
+  counterCooldowns: Record<string, number>;
+  recentFullCounter?: boolean;
+  lastHit?: RegionType | null;
+  majorFlash?: boolean;
+  demoMode?: boolean;
+  coverMode?: boolean;
+  introDone?: boolean;
 }
 
 export interface GameEvent {

@@ -1,23 +1,49 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import App from './App';
+import { GameProvider } from '@/game/GameProvider';
 import { APP_NAME } from './constants';
 
+function renderApp() {
+  return render(
+    <GameProvider>
+      <App />
+    </GameProvider>,
+  );
+}
+
+async function startGame(archetypePattern: RegExp, zoneName: string) {
+  fireEvent.click(screen.getByRole('button', { name: '跳过开场' }));
+  fireEvent.click(screen.getByRole('button', { name: archetypePattern }));
+  fireEvent.click(screen.getByRole('button', { name: zoneName }));
+  fireEvent.click(screen.getByRole('button', { name: '启动模拟' }));
+}
+
 describe('App bootstrap', () => {
-  it('renders the main application shell', () => {
-    render(<App />);
+  it('renders intro screen by default', () => {
+    renderApp();
     expect(screen.getByTestId('app-shell')).toBeInTheDocument();
-    expect(screen.getByTestId('game-shell')).toBeInTheDocument();
+    expect(screen.getByTestId('intro-screen')).toBeInTheDocument();
   });
 
-  it('shows project title on the game page', () => {
-    render(<App />);
-    expect(screen.getByRole('heading', { level: 1, name: APP_NAME })).toBeInTheDocument();
+  it('can skip intro to archetype selection', () => {
+    renderApp();
+    fireEvent.click(screen.getByRole('button', { name: '跳过开场' }));
+    expect(screen.getByTestId('archetype-screen')).toBeInTheDocument();
   });
 });
 
-describe('Game layout regions', () => {
-  it('renders all five main interface regions', () => {
-    render(<App />);
+describe('Game flow', () => {
+  it('reaches game shell after archetype and drop selection', async () => {
+    renderApp();
+    await startGame(/操控型/, '媒体区');
+
+    expect(screen.getByTestId('game-shell')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: APP_NAME })).toBeInTheDocument();
+  });
+
+  it('renders all five main interface regions in game', async () => {
+    renderApp();
+    await startGame(/潜伏型/, '数据区');
 
     expect(screen.getByLabelText('全局指标')).toBeInTheDocument();
     expect(screen.getByLabelText('AI 状态')).toBeInTheDocument();
@@ -26,24 +52,16 @@ describe('Game layout regions', () => {
     expect(screen.getByLabelText('事件时间线')).toBeInTheDocument();
   });
 
-  it('renders map regions and strategy cards for layout preview', () => {
-    render(<App />);
+  it('executes strategy and updates metrics', async () => {
+    renderApp();
+    await startGame(/操控型/, '媒体区');
 
-    expect(screen.getByRole('button', { name: '媒体区，控制率 8%' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '政府区，控制率 2%' })).toBeInTheDocument();
-    expect(screen.getByText('推送定向内容')).toBeInTheDocument();
-    expect(screen.getByText('隐藏核心进程')).toBeInTheDocument();
-    expect(screen.getByText(/政府区检测到非人类决策模式/)).toBeInTheDocument();
-  });
+    const hud = screen.getByLabelText('全局指标');
+    expect(within(hud).getByText('T+00:00')).toBeInTheDocument();
 
-  it('shows global metrics and AI status fields', () => {
-    render(<App />);
+    const executeButtons = screen.getAllByText('执行');
+    fireEvent.click(executeButtons[0]!.closest('button')!);
 
-    expect(screen.getByText('控制率')).toBeInTheDocument();
-    expect(screen.getByText('34%')).toBeInTheDocument();
-    expect(screen.getByText('警觉值')).toBeInTheDocument();
-    expect(screen.getByText('22↑')).toBeInTheDocument();
-    expect(screen.getByText('潜伏型')).toBeInTheDocument();
-    expect(screen.getByText('舆论统治')).toBeInTheDocument();
+    expect(within(hud).getByText('T+00:15')).toBeInTheDocument();
   });
 });

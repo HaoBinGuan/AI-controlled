@@ -1,20 +1,20 @@
-import { MOCK_METRICS } from '@/data/mockGameLayout';
+import { useGame } from '@/game/GameProvider';
+import { fmtTime } from '@/game/engine';
 
 export default function GlobalMetricsBar() {
-  const m = MOCK_METRICS;
+  const { gameState } = useGame();
+  if (!gameState) return null;
+
+  const m = gameState.world;
 
   return (
     <header className="game-hud" aria-label="全局指标">
       <Metric label="控制率" value={`${m.controlRate}%`} tone="ai" />
-      <Metric
-        label="警觉值"
-        value={m.alertTrend === 'up' ? `${m.alertLevel}↑` : `${m.alertLevel}`}
-        tone="warn"
-      />
+      <Metric label="警觉值" value={String(m.alertLevel)} tone="warn" />
       <Metric label="恐慌值" value={String(m.panicLevel)} tone="default" />
-      <Metric label="算力" value={String(m.compute)} tone="ai" />
+      <Metric label="算力" value={String(Math.round(m.compute))} tone="ai" />
       <Metric label="组织值" value={String(m.orgLevel)} tone="good" />
-      <Metric label="时间" value={`T+${m.time}`} tone="ai" />
+      <Metric label="时间" value={fmtTime(m.time)} tone="ai" />
     </header>
   );
 }

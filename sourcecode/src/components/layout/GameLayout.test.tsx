@@ -1,9 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import GameLayout from './GameLayout';
+import { GameProvider } from '@/game/GameProvider';
+import { createGameState } from '@/game/engine';
 
 describe('GameLayout', () => {
   it('renders without crashing and exposes key layout landmarks', () => {
-    render(<GameLayout />);
+    render(
+      <GameProvider initialState={createGameState('phantom', 'data')}>
+        <GameLayout />
+      </GameProvider>,
+    );
 
     expect(screen.getByTestId('game-shell')).toBeInTheDocument();
     expect(screen.getByLabelText('全局指标')).toBeVisible();

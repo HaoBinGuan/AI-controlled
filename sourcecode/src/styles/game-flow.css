@@ -1,0 +1,265 @@
+.flow-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.flow-screen--intro {
+  background: radial-gradient(circle at 50% 30%, rgba(0, 80, 120, 0.25), #050810 70%);
+  position: relative;
+}
+
+.flow-screen__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, transparent 40%, rgba(0, 0, 0, 0.7));
+  pointer-events: none;
+}
+
+.flow-screen__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  color: var(--ai-primary);
+}
+
+.flow-screen__title {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 4vw, 2rem);
+}
+
+.flow-screen__heading {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+}
+
+.flow-screen__hint {
+  color: var(--text-secondary);
+  max-width: 36rem;
+}
+
+.intro-lines {
+  min-height: 8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.intro-line {
+  font-size: 1.1rem;
+  opacity: 0.5;
+  transition: opacity 0.4s ease;
+}
+
+.intro-line--active {
+  opacity: 1;
+  color: var(--ai-primary);
+}
+
+.archetype-grid,
+.drop-grid {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 720px);
+}
+
+.archetype-grid {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.archetype-card {
+  text-align: left;
+  padding: 1rem;
+  background: rgba(18, 24, 38, 0.9);
+  border: 1px solid rgba(0, 212, 255, 0.2);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.archetype-card:hover {
+  border-color: var(--ai-primary);
+  transform: translateY(-2px);
+}
+
+.archetype-card__label {
+  display: block;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.archetype-card__tagline {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--ai-primary);
+}
+
+.archetype-card__desc {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.drop-grid {
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+}
+
+.drop-card {
+  padding: 1rem;
+  background: rgba(18, 24, 38, 0.85);
+  border: 1px solid rgba(0, 212, 255, 0.15);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.drop-card--selected {
+  border-color: var(--ai-primary);
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.3);
+}
+
+.flow-btn {
+  padding: 0.65rem 1.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 212, 255, 0.3);
+  cursor: pointer;
+  font-family: var(--font-mono);
+}
+
+.flow-btn--primary {
+  background: rgba(0, 212, 255, 0.15);
+  color: var(--ai-primary);
+}
+
+.flow-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary);
+  margin-top: 1rem;
+}
+
+.flow-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.flow-screen--ending {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.ending-title {
+  font-size: 1.25rem;
+  color: var(--ai-primary);
+}
+
+.ending-reason,
+.ending-desc {
+  color: var(--text-secondary);
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem 1.5rem;
+  width: 100%;
+  text-align: left;
+  margin: 1rem 0;
+}
+
+.report-row dt {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+.report-row dd {
+  font-family: var(--font-mono);
+  margin: 0;
+}
+
+.ending-share {
+  font-style: italic;
+  color: var(--ai-primary);
+  border-left: 3px solid var(--ai-primary);
+  padding-left: 1rem;
+  margin: 1rem 0;
+}
+
+.game-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.phase-badge {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid rgba(0, 212, 255, 0.25);
+  border-radius: 4px;
+  color: var(--ai-primary);
+}
+
+.game-toolbar__actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.toolbar-btn {
+  font-size: 0.65rem;
+  padding: 0.25rem 0.5rem;
+  background: rgba(18, 24, 38, 0.8);
+  border: 1px solid rgba(0, 212, 255, 0.15);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.strategy-focus-hint {
+  font-size: 0.75rem;
+  color: var(--ai-primary);
+  margin-bottom: 0.5rem;
+}
+
+.strategy-card__desc {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+
+.game-shell--cover .game-body {
+  grid-template-columns: 1fr;
+  grid-template-areas: 'map';
+}
+
+.game-shell--cover .game-panel,
+.game-shell--cover .game-hud,
+.game-shell--cover .game-timeline,
+.game-shell--cover .game-brand {
+  display: none;
+}
+
+.game-shell--demo .game-toolbar__actions {
+  opacity: 0.5;
+}
+
+.game-map--flash .game-map__viewport {
+  animation: map-flash 0.6s ease;
+}
+
+@keyframes map-flash {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.4) saturate(1.2);
+  }
+}

@@ -1,4 +1,4 @@
-/** Web Audio 音效 — 无需外部文件 */
+/** Web Audio 音效 — 纪录片式低频氛围 */
 
 let ctx = null;
 let muted = false;
@@ -13,7 +13,7 @@ function resume() {
   if (c.state === 'suspended') c.resume();
 }
 
-function tone(freq, dur, type = 'sine', vol = 0.08, when = 0) {
+function tone(freq, dur, type = 'sine', vol = 0.06, when = 0, decay = 0.85) {
   if (muted) return;
   resume();
   const c = getCtx();
@@ -22,69 +22,74 @@ function tone(freq, dur, type = 'sine', vol = 0.08, when = 0) {
   const gain = c.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t);
-  gain.gain.setValueAtTime(vol, t);
-  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur * decay);
   osc.connect(gain);
   gain.connect(c.destination);
   osc.start(t);
-  osc.stop(t + dur + 0.05);
+  osc.stop(t + dur + 0.08);
 }
 
-function noiseBurst(dur = 0.15, vol = 0.04) {
+function noiseBurst(dur = 0.12, vol = 0.025) {
   if (muted) return;
   resume();
   const c = getCtx();
   const bufferSize = c.sampleRate * dur;
   const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+  for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize) ** 2;
   const src = c.createBufferSource();
   const gain = c.createGain();
+  const filter = c.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 800;
   src.buffer = buffer;
   gain.gain.setValueAtTime(vol, c.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-  src.connect(gain);
+  gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur);
+  src.connect(filter);
+  filter.connect(gain);
   gain.connect(c.destination);
   src.start();
 }
 
 export const sfx = {
-  click: () => tone(520, 0.06, 'sine', 0.05),
-  select: () => { tone(330, 0.08, 'triangle', 0.06); tone(440, 0.1, 'triangle', 0.05, 0.05); },
-  intro: () => { tone(110, 0.4, 'sine', 0.06); tone(165, 0.5, 'sine', 0.04, 0.15); },
-  introHit: () => { tone(220, 0.2, 'square', 0.03); noiseBurst(0.08, 0.02); },
+  click: () => tone(380, 0.05, 'sine', 0.04),
+  select: () => { tone(220, 0.12, 'sine', 0.05); tone(293, 0.15, 'sine', 0.035, 0.06); },
+  intro: () => { tone(82, 0.5, 'sine', 0.05); tone(123, 0.6, 'sine', 0.03, 0.2); },
+  introHit: () => { tone(165, 0.25, 'sine', 0.04); noiseBurst(0.06, 0.015); },
   execute: () => {
-    tone(180, 0.12, 'sawtooth', 0.04);
-    tone(360, 0.15, 'sine', 0.05, 0.06);
-    noiseBurst(0.1, 0.025);
+    tone(130, 0.18, 'sine', 0.045);
+    tone(196, 0.22, 'sine', 0.035, 0.08);
+    noiseBurst(0.08, 0.018);
   },
   spread: () => {
-    [440, 554, 659].forEach((f, i) => tone(f, 0.2, 'sine', 0.035, i * 0.07));
+    [262, 330, 392].forEach((f, i) => tone(f, 0.25, 'sine', 0.028, i * 0.09));
   },
   result: (positive = true) => {
     if (positive) {
-      tone(523, 0.15, 'sine', 0.05);
-      tone(659, 0.2, 'sine', 0.04, 0.1);
+      tone(440, 0.18, 'sine', 0.04);
+      tone(554, 0.22, 'sine', 0.03, 0.1);
     } else {
-      tone(200, 0.25, 'sawtooth', 0.04);
+      tone(147, 0.3, 'sine', 0.035);
     }
   },
   counter: () => {
-    tone(150, 0.3, 'square', 0.05);
-    tone(120, 0.4, 'square', 0.04, 0.1);
-    noiseBurst(0.2, 0.035);
+    tone(98, 0.35, 'sine', 0.045);
+    tone(73, 0.45, 'sine', 0.035, 0.12);
+    noiseBurst(0.15, 0.02);
   },
   phase: () => {
-    tone(277, 0.3, 'triangle', 0.05);
-    tone(349, 0.35, 'triangle', 0.04, 0.12);
+    tone(220, 0.35, 'sine', 0.04);
+    tone(277, 0.4, 'sine', 0.03, 0.14);
   },
   ending: () => {
-    tone(130, 0.6, 'sine', 0.06);
-    tone(98, 0.8, 'sine', 0.05, 0.2);
-    tone(65, 1.0, 'sine', 0.04, 0.4);
+    tone(98, 0.7, 'sine', 0.05);
+    tone(73, 0.9, 'sine', 0.04, 0.25);
+    tone(55, 1.1, 'sine', 0.03, 0.5);
   },
-  metricUp: () => tone(600, 0.08, 'sine', 0.03),
-  metricDown: () => tone(300, 0.1, 'triangle', 0.03),
+  metricUp: () => tone(520, 0.06, 'sine', 0.022),
+  metricDown: () => tone(260, 0.08, 'sine', 0.022),
 };
 
 export function setMuted(v) {
